@@ -203,7 +203,7 @@ func ensureMigrationsTableExists(database *ormshift.Database, config *MigratorCo
 		return err
 	}
 
-	if err = migrationsTable.HasPrimaryKey(config.MigrationNameColumn()); err != nil {
+	if err = migrationsTable.SetPrimaryKey(config.MigrationNameColumn()); err != nil {
 		return err
 	}
 

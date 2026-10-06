@@ -23,9 +23,9 @@ func TestAddColumnFailsWhenAlreadyExists(t *testing.T) {
 func TestPrimaryKeyFailsWhenAlreadySet(t *testing.T) {
 	tbl := schema.NewTable("t")
 	_ = tbl.AddColumns(schema.NewColumnParams{Name: "id", Type: schema.Integer})
-	_ = tbl.HasPrimaryKey("id")
-	err := tbl.HasPrimaryKey("id")
-	if !testutils.AssertNotNilError(t, err, "Table.HasPrimaryKey when already set") {
+	_ = tbl.SetPrimaryKey("id")
+	err := tbl.SetPrimaryKey("id")
+	if !testutils.AssertNotNilError(t, err, "Table.SetPrimaryKey when already set") {
 		return
 	}
 	testutils.AssertErrorMessage(t, "primary key already set for table \"t\"", err, "Table.PrimaryKey")
@@ -34,8 +34,8 @@ func TestPrimaryKeyFailsWhenAlreadySet(t *testing.T) {
 func TestPrimaryKeyFailsWhenColumnDoesNotExist(t *testing.T) {
 	tbl := schema.NewTable("t")
 	_ = tbl.AddColumns(schema.NewColumnParams{Name: "id", Type: schema.Integer})
-	err := tbl.HasPrimaryKey("missing")
-	if !testutils.AssertNotNilError(t, err, "Table.HasPrimaryKey when column missing") {
+	err := tbl.SetPrimaryKey("missing")
+	if !testutils.AssertNotNilError(t, err, "Table.SetPrimaryKey when column missing") {
 		return
 	}
 	testutils.AssertErrorMessage(t, "primary key column \"missing\" does not exist in table \"t\"", err, "Table.PrimaryKey")
@@ -44,21 +44,21 @@ func TestPrimaryKeyFailsWhenColumnDoesNotExist(t *testing.T) {
 func TestAddForeignKeyFailsWhenColumnDoesNotExist(t *testing.T) {
 	tbl := schema.NewTable("t")
 	_ = tbl.AddColumns(schema.NewColumnParams{Name: "id", Type: schema.Integer})
-	err := tbl.HasForeignKey([]string{"ref_id"}, "other", []string{"id"})
-	if !testutils.AssertNotNilError(t, err, "Table.HasForeignKey when column missing") {
+	err := tbl.AddForeignKey([]string{"ref_id"}, "other", []string{"id"})
+	if !testutils.AssertNotNilError(t, err, "Table.AddForeignKey when column missing") {
 		return
 	}
-	testutils.AssertErrorMessage(t, "foreign key column \"ref_id\" does not exist in table \"t\"", err, "Table.HasForeignKey")
+	testutils.AssertErrorMessage(t, "foreign key column \"ref_id\" does not exist in table \"t\"", err, "Table.AddForeignKey")
 }
 
 func TestAddUniqueConstraintFailsWhenColumnDoesNotExist(t *testing.T) {
 	tbl := schema.NewTable("t")
 	_ = tbl.AddColumns(schema.NewColumnParams{Name: "id", Type: schema.Integer})
-	err := tbl.HasUniqueConstraint("missing")
-	if !testutils.AssertNotNilError(t, err, "Table.HasUniqueConstraint when column missing") {
+	err := tbl.AddUniqueConstraint("missing")
+	if !testutils.AssertNotNilError(t, err, "Table.AddUniqueConstraint when column missing") {
 		return
 	}
-	testutils.AssertErrorMessage(t, "unique constraint column \"missing\" does not exist in table \"t\"", err, "Table.HasUniqueConstraint")
+	testutils.AssertErrorMessage(t, "unique constraint column \"missing\" does not exist in table \"t\"", err, "Table.AddUniqueConstraint")
 }
 
 func TestAddUniqueConstraintAndUCs(t *testing.T) {
@@ -70,8 +70,8 @@ func TestAddUniqueConstraintAndUCs(t *testing.T) {
 	if !testutils.AssertNilError(t, err, "Table.AddColumns") {
 		return
 	}
-	err = tbl.HasUniqueConstraint("email")
-	if !testutils.AssertNilError(t, err, "Table.HasUniqueConstraint") {
+	err = tbl.AddUniqueConstraint("email")
+	if !testutils.AssertNilError(t, err, "Table.AddUniqueConstraint") {
 		return
 	}
 	ucs := tbl.UniqueConstraints()

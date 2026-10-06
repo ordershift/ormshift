@@ -65,7 +65,7 @@ func failedToAddColumnInTable(table Table, column Column, err error) error {
 	return errs.FailedTo(msg, err)
 }
 
-func (t *Table) HasPrimaryKey(columns ...string) error {
+func (t *Table) SetPrimaryKey(columns ...string) error {
 	if t.pk != nil {
 		return fmt.Errorf("primary key already set for table %q", t.Name())
 	}
@@ -87,7 +87,7 @@ func (t *Table) HasPrimaryKey(columns ...string) error {
 	return nil
 }
 
-func (t *Table) HasForeignKey(fromColumns []string, toTable string, toColumns []string) error {
+func (t *Table) AddForeignKey(fromColumns []string, toTable string, toColumns []string) error {
 	for _, col := range fromColumns {
 		found := false
 		for _, tcol := range t.columns {
@@ -105,7 +105,7 @@ func (t *Table) HasForeignKey(fromColumns []string, toTable string, toColumns []
 	return nil
 }
 
-func (t *Table) HasUniqueConstraint(columns ...string) error {
+func (t *Table) AddUniqueConstraint(columns ...string) error {
 	for _, col := range columns {
 		found := false
 		for _, tcol := range t.columns {

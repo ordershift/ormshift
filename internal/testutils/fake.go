@@ -34,17 +34,17 @@ func FakeProductAttributeTable(t *testing.T) schema.Table {
 		panic(err)
 	}
 
-	err = productAttributeTable.HasPrimaryKey("product_id", "attribute_id")
-	if !AssertNilError(t, err, "ProductAttributeTable.HasPrimaryKey") {
+	err = productAttributeTable.SetPrimaryKey("product_id", "attribute_id")
+	if !AssertNilError(t, err, "ProductAttributeTable.SetPrimaryKey") {
 		panic(err)
 	}
 
-	err = productAttributeTable.HasForeignKey([]string{"product_id"}, "product", []string{"id"})
-	if !AssertNilError(t, err, "ProductAttributeTable.HasForeignKey product_id") {
+	err = productAttributeTable.AddForeignKey([]string{"product_id"}, "product", []string{"id"})
+	if !AssertNilError(t, err, "ProductAttributeTable.AddForeignKey product_id") {
 		panic(err)
 	}
-	err = productAttributeTable.HasForeignKey([]string{"attribute_id"}, "attribute", []string{"id"})
-	if !AssertNilError(t, err, "ProductAttributeTable.HasForeignKey attribute_id") {
+	err = productAttributeTable.AddForeignKey([]string{"attribute_id"}, "attribute", []string{"id"})
+	if !AssertNilError(t, err, "ProductAttributeTable.AddForeignKey attribute_id") {
 		panic(err)
 	}
 
@@ -65,16 +65,16 @@ func FakeTableWithCompositeFKAndUC(t *testing.T) schema.Table {
 	if !AssertNilError(t, err, "TableWithCompositeFKAndUC.AddColumns") {
 		panic(err)
 	}
-	err = tbl.HasPrimaryKey("resource_id", "slot_date", "slot_hour")
-	if !AssertNilError(t, err, "TableWithCompositeFKAndUC.HasPrimaryKey") {
+	err = tbl.SetPrimaryKey("resource_id", "slot_date", "slot_hour")
+	if !AssertNilError(t, err, "TableWithCompositeFKAndUC.SetPrimaryKey") {
 		panic(err)
 	}
-	err = tbl.HasForeignKey([]string{"resource_id", "slot_date"}, "resource_schedule", []string{"resource_id", "schedule_date"})
-	if !AssertNilError(t, err, "TableWithCompositeFKAndUC.HasForeignKey") {
+	err = tbl.AddForeignKey([]string{"resource_id", "slot_date"}, "resource_schedule", []string{"resource_id", "schedule_date"})
+	if !AssertNilError(t, err, "TableWithCompositeFKAndUC.AddForeignKey") {
 		panic(err)
 	}
-	err = tbl.HasUniqueConstraint("resource_id", "slot_date", "slot_hour")
-	if !AssertNilError(t, err, "TableWithCompositeFKAndUC.HasUniqueConstraint") {
+	err = tbl.AddUniqueConstraint("resource_id", "slot_date", "slot_hour")
+	if !AssertNilError(t, err, "TableWithCompositeFKAndUC.AddUniqueConstraint") {
 		panic(err)
 	}
 	return tbl
@@ -169,13 +169,13 @@ func FakeUserTable(t *testing.T) schema.Table {
 		panic(err)
 	}
 
-	err = userTable.HasPrimaryKey("id")
-	if !AssertNilError(t, err, "UserTable.HasPrimaryKey") {
+	err = userTable.SetPrimaryKey("id")
+	if !AssertNilError(t, err, "UserTable.SetPrimaryKey") {
 		panic(err)
 	}
 
-	err = userTable.HasUniqueConstraint("email")
-	if !AssertNilError(t, err, "UserTable.HasUniqueConstraint email") {
+	err = userTable.AddUniqueConstraint("email")
+	if !AssertNilError(t, err, "UserTable.AddUniqueConstraint email") {
 		panic(err)
 	}
 
