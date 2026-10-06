@@ -38,7 +38,7 @@ func TestNewMigratorWhenDatabaseIsInvalid(t *testing.T) {
 
 	migrator, err := migrations.NewMigrator(db, migrations.NewMigratorConfig())
 	testutils.AssertNilResultAndNotNilError(t, migrator, err, "migrations.NewMigrator[database=invalid]")
-	testutils.AssertErrorMessage(t, "failed to migrate: failed to get applied migration names: missing \"=\" after \"invalid-connection-string\" in connection info string\"", err, "migrations.NewMigrator[database=invalid]")
+	testutils.AssertErrorMessage(t, "failed to migrate: failed to get applied migration names: missing \"=\" after \"invalid-connection-string\" in connection info string", err, "migrations.NewMigrator[database=invalid]")
 }
 
 func TestApplyAllMigrationsFailsWhenRecordingFails(t *testing.T) {
