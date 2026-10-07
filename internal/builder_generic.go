@@ -157,11 +157,11 @@ func (sb *genericSQLBuilder) UpdateWithValues(table string, columns, where []str
 }
 
 func (sb *genericSQLBuilder) Delete(table string, where []string) string {
-	delete := fmt.Sprintf("delete from %s ", sb.QuoteIdentifier(table))
+	deleteSQL := fmt.Sprintf("delete from %s ", sb.QuoteIdentifier(table))
 	if len(where) > 0 {
-		delete += fmt.Sprintf("where %s", sb.columnEqualNameList(where, " and ")) // NOSONAR go:S1192 - duplicate tradeoff accepted
+		deleteSQL += fmt.Sprintf("where %s", sb.columnEqualNameList(where, " and ")) // NOSONAR go:S1192 - duplicate tradeoff accepted
 	}
-	return delete
+	return deleteSQL
 }
 
 func (sb *genericSQLBuilder) DeleteWithValues(table string, where ormshift.ColumnsValues) (string, []any) {
