@@ -73,7 +73,7 @@ defer func() {
 ## Quality gates
 
 - `golangci-lint` (v2.9, default linters) runs in CI on every push and PR; there is no `.golangci.yml`.
-- SonarCloud analyses every push (`sonar-project.properties`); `internal/testutils/**` and `tools/**` are excluded from analysis. An accepted Sonar issue is silenced on the line with `// NOSONAR <rule> - <reason>`.
+- SonarCloud analyses every push (`sonar-project.properties`); test files (`*_test.go`), `internal/testutils/**` and `tools/**` are not analysed; coverage comes from `cov.out`. An accepted Sonar issue is silenced on the line with `// NOSONAR <rule> - <reason>`.
 - Before opening a PR:
 
 ```sh
