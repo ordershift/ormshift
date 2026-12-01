@@ -214,6 +214,47 @@ query, args = db.SQLBuilder().DeleteWithValues(
 db.SQLExecutor().Exec(query, args...)
 ```
 
+### Queries with conditions, ordering, returning and upsert
+
+The `…With` methods take a params struct and support any condition, ordering, limit and offset, returned columns and upserts, in every dialect.
+
+```go
+// select … where ("deleted_at" is null and "type" in (…)) order by "key" limit 50 offset 120
+query, args := db.SQLBuilder().SelectWith(ormshift.SelectParams{
+	Table:   "product",
+	Columns: []string{"id", "sku"},
+	Where:   ormshift.And(ormshift.IsNull("deleted_at"), ormshift.In("category_id", 1, 2)),
+	OrderBy: []ormshift.OrderBy{ormshift.Asc("sku")},
+	Limit:   50,
+	Offset:  120,
+})
+rows, err := db.SQLExecutor().Query(query, args...)
+
+// insert … returning "id" (OUTPUT inserted.[id] in SQL Server)
+query, args = db.SQLBuilder().InsertWith(ormshift.InsertParams{
+	Table:     "product",
+	Values:    ormshift.ColumnsValues{"sku": "Y", "name": "X"},
+	Returning: []string{"id"},
+})
+err = db.SQLExecutor().QueryRow(query, args...).Scan(&id)
+
+// update … set "stock" = "stock" + @p1 where "id" = @p2
+query, args = db.SQLBuilder().UpdateWith(ormshift.UpdateParams{
+	Table: "product",
+	Set:   ormshift.ColumnsValues{"stock": ormshift.Increment(-1)},
+	Where: ormshift.Eq("id", 1),
+})
+
+// insert, or update the existing row with the same "id" (ON CONFLICT / MERGE)
+query, args = db.SQLBuilder().UpsertWith(ormshift.UpsertParams{
+	Table:           "product",
+	Values:          ormshift.ColumnsValues{"id": 1, "sku": "Y", "name": "X"},
+	ConflictColumns: []string{"id"},
+})
+```
+
+Conditions: `Eq`, `Ne`, `Gt`, `Ge`, `Lt`, `Le`, `Like`, `In`, `NotIn`, `IsNull`, `IsNotNull`, `And`, `Or`, `Not` and `RawCondition`. `Eq(column, nil)` is written as `is null`. The details per dialect are in [docs/dialects.md](docs/dialects.md#queries).
+
 ### Migrations
 
 Every migration must implement the `Up()` and `Down()` functions. To ensure idempotency, use the schema from `db.DBSchema()` to introspect the database before applying changes, avoiding errors such as duplicate columns or tables.

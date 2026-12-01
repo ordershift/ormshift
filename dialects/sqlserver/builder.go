@@ -17,7 +17,7 @@ type sqlserverBuilder struct {
 
 func newSQLServerBuilder() ormshift.SQLBuilder {
 	sb := sqlserverBuilder{}
-	sb.generic = internal.NewGenericSQLBuilder(sb.columnDefinition, sb.QuoteIdentifier, nil)
+	sb.generic = internal.NewGenericSQLBuilder(sb.columnDefinition, sb.QuoteIdentifier, nil, internal.WithLimitOffset(limitOffset), internal.WithOutputClause())
 	return &sb
 }
 
@@ -184,4 +184,86 @@ func (sb *sqlserverBuilder) QuoteIdentifier(identifier string) string {
 
 func (sb *sqlserverBuilder) InteroperateSQLCommandWithNamedArgs(sql string, args ...sql.NamedArg) (string, []any) {
 	return sb.generic.InteroperateSQLCommandWithNamedArgs(sql, args...)
+}
+
+func (sb *sqlserverBuilder) SelectWith(params ormshift.SelectParams) (string, []any) {
+	return sb.generic.SelectWith(params)
+}
+
+func (sb *sqlserverBuilder) InsertWith(params ormshift.InsertParams) (string, []any) {
+	return sb.generic.InsertWith(params)
+}
+
+func (sb *sqlserverBuilder) UpdateWith(params ormshift.UpdateParams) (string, []any) {
+	return sb.generic.UpdateWith(params)
+}
+
+func (sb *sqlserverBuilder) DeleteWith(params ormshift.DeleteParams) (string, []any) {
+	return sb.generic.DeleteWith(params)
+}
+
+// limitOffset writes "offset m rows [fetch next n rows only]". SQL Server only accepts it after
+// an order by, so "order by (select null)" is added when the select has none.
+func limitOffset(w *ormshift.SQLWriter, hasOrderBy bool, limit, offset uint) {
+	if !hasOrderBy {
+		w.WriteString(" order by (select null)")
+	}
+	w.WriteString(fmt.Sprintf(" offset %d rows", offset))
+	if limit > 0 {
+		w.WriteString(fmt.Sprintf(" fetch next %d rows only", limit))
+	}
+}
+
+// UpsertWith uses MERGE, since SQL Server has no "on conflict". HOLDLOCK keeps two concurrent
+// upserts of the same key from both inserting.
+func (sb *sqlserverBuilder) UpsertWith(params ormshift.UpsertParams) (string, []any) {
+	w := ormshift.NewSQLWriter(sb.QuoteIdentifier)
+	columns := params.Values.ToColumns()
+	w.WriteString("merge into ")
+	w.WriteIdentifier(params.Table)
+	w.WriteString(" with (holdlock) as target using (values (")
+	for i, column := range columns {
+		if i > 0 {
+			w.WriteString(",")
+		}
+		w.WriteValue(params.Values[column])
+	}
+	w.WriteString(")) as source (")
+	w.WriteIdentifiers(columns)
+	w.WriteString(") on ")
+	for i, column := range params.ConflictColumns {
+		if i > 0 {
+			w.WriteString(" and ")
+		}
+		w.WriteString("target.")
+		w.WriteIdentifier(column)
+		w.WriteString(" = source.")
+		w.WriteIdentifier(column)
+	}
+	if update := internal.UpsertUpdateColumns(params); len(update) > 0 {
+		w.WriteString(" when matched then update set ")
+		for i, column := range update {
+			if i > 0 {
+				w.WriteString(", ")
+			}
+			w.WriteString("target.")
+			w.WriteIdentifier(column)
+			w.WriteString(" = source.")
+			w.WriteIdentifier(column)
+		}
+	}
+	w.WriteString(" when not matched then insert (")
+	w.WriteIdentifiers(columns)
+	w.WriteString(") values (")
+	for i, column := range columns {
+		if i > 0 {
+			w.WriteString(",")
+		}
+		w.WriteString("source.")
+		w.WriteIdentifier(column)
+	}
+	w.WriteString(")")
+	internal.WriteOutput(w, "inserted", params.Returning)
+	w.WriteString(";")
+	return sb.InteroperateSQLCommandWithNamedArgs(w.String(), w.Args()...)
 }

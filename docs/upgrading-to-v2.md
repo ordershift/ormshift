@@ -67,3 +67,37 @@ _ = table.SetConstraintNaming(schema.ConstraintNaming{
     },
 })
 ```
+
+## Query building methods and QueryRow
+
+`DMLSQLBuilder` (and so `SQLBuilder`) gained `SelectWith`, `InsertWith`, `UpdateWith`, `DeleteWith` and `UpsertWith`, and `SQLExecutor` gained `QueryRow` and `QueryRowContext`. `*sql.DB` and `*sql.Tx` already have them, so only types of your own that implement these interfaces must add the methods.
+
+The older `Select`/`Insert`/`Update`/`Delete` and `…WithValues` methods are unchanged. SQL that you wrote by hand for conditions, ordering, offsets, `returning` or upserts can now be built:
+
+```go
+// v1: hand-written "where … is null and … in (…) order by … limit … offset …"
+q, args := db.SQLBuilder().SelectWith(ormshift.SelectParams{
+    Table:   "record",
+    Columns: []string{"id", "key"},
+    Where:   ormshift.And(ormshift.IsNull("deleted_at"), ormshift.In("type", 51, 52)),
+    OrderBy: []ormshift.OrderBy{ormshift.Asc("key"), ormshift.Asc("id")},
+    Limit:   50,
+    Offset:  120,
+})
+
+// v1: hand-written "update … set n = n + 1 … returning n"
+q, args = db.SQLBuilder().UpdateWith(ormshift.UpdateParams{
+    Table:     "revision_counter",
+    Set:       ormshift.ColumnsValues{"last_revision": ormshift.Increment(1)},
+    Where:     ormshift.Eq("id", 1),
+    Returning: []string{"last_revision"},
+})
+err := db.SQLExecutor().QueryRow(q, args...).Scan(&revision)
+
+// v1: update, and insert when no row changed
+q, args = db.SQLBuilder().UpsertWith(ormshift.UpsertParams{
+    Table:           "record",
+    Values:          values,
+    ConflictColumns: []string{"id"},
+})
+```

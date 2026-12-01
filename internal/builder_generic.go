@@ -19,18 +19,39 @@ type genericSQLBuilder struct {
 	ColumnDefinitionFunc                    ColumnDefinitionFunc
 	InteroperateSQLCommandWithNamedArgsFunc InteroperateSQLCommandWithNamedArgsFunc
 	QuoteIdentifierFunc                     QuoteIdentifierFunc
+	LimitOffsetFunc                         LimitOffsetFunc
+	outputClause                            bool
+}
+
+// Option customizes the generic builder for a dialect.
+type Option func(*genericSQLBuilder)
+
+// WithLimitOffset replaces how SelectWith writes the limit and the offset.
+func WithLimitOffset(f LimitOffsetFunc) Option {
+	return func(sb *genericSQLBuilder) { sb.LimitOffsetFunc = f }
+}
+
+// WithOutputClause makes InsertWith, UpdateWith and DeleteWith return columns with an OUTPUT
+// clause (SQL Server) instead of RETURNING.
+func WithOutputClause() Option {
+	return func(sb *genericSQLBuilder) { sb.outputClause = true }
 }
 
 func NewGenericSQLBuilder(
 	columnDefinitionFunc ColumnDefinitionFunc,
 	quoteIdentifierFunc QuoteIdentifierFunc,
 	interoperateSQLCommandWithNamedArgsFunc InteroperateSQLCommandWithNamedArgsFunc,
+	options ...Option,
 ) ormshift.SQLBuilder {
-	return &genericSQLBuilder{
+	sb := &genericSQLBuilder{
 		ColumnDefinitionFunc:                    columnDefinitionFunc,
 		QuoteIdentifierFunc:                     quoteIdentifierFunc,
 		InteroperateSQLCommandWithNamedArgsFunc: interoperateSQLCommandWithNamedArgsFunc,
 	}
+	for _, option := range options {
+		option(sb)
+	}
+	return sb
 }
 
 func (sb *genericSQLBuilder) CreateTable(table schema.Table) string {

@@ -91,9 +91,51 @@ CREATE TABLE <table> (<columns>, CONSTRAINT <PK_table> PRIMARY KEY (<cols>),
 
 - `AlterTableDropColumn(table, column)` → `ALTER TABLE <t> DROP COLUMN <c>;` in every dialect.
 
-## DML
+## Queries
 
-The generic builder writes DML in lowercase and DDL in uppercase. Every DML method has a plain version (returns only SQL with `@column` placeholders) and a `…WithValues` version (returns SQL and arguments already converted by the dialect).
+The query methods take a params struct and return the SQL and the arguments, already converted by the dialect. Values are always placeholders `@p1, @p2…` in the order they appear (`$1, $2…` in PostgreSQL); `ormshift.SQLWriter` builds them.
+
+| Method | Params |
+|---|---|
+| `SelectWith` | `Table`, `Columns` (empty: `*`), `Where`, `OrderBy` (`Asc`, `Desc`), `Limit`, `Offset` |
+| `InsertWith` | `Table`, `Values` (empty: `default values`), `Returning` |
+| `UpdateWith` | `Table`, `Set` (plain values, `Increment(by)`, `Raw(sql)`), `Where`, `Returning` |
+| `DeleteWith` | `Table`, `Where`, `Returning` |
+| `UpsertWith` | `Table`, `Values`, `ConflictColumns`, `UpdateColumns` (nil: every other column; empty: keep the row), `Returning` |
+
+### Conditions
+
+| Function | SQL |
+|---|---|
+| `Eq(c, v)`, `Ne`, `Gt`, `Ge`, `Lt`, `Le`, `Like(c, pattern)` | `"c" = @p1`, `<>`, `>`, `>=`, `<`, `<=`, `like` |
+| `Eq(c, nil)`, `Ne(c, nil)` (also nil pointers) | `"c" is null`, `"c" is not null` |
+| `IsNull(c)`, `IsNotNull(c)` | `"c" is null`, `"c" is not null` |
+| `In(c, v1, v2)`, `NotIn(…)` | `"c" in (@p1, @p2)`; an empty list is `1 = 0` (`NotIn`: `1 = 1`) |
+| `And(…)`, `Or(…)` | `(a and b)`, `(a or b)`; nil conditions are skipped, one condition has no parentheses, none is `1 = 1` (`And`) or `1 = 0` (`Or`) |
+| `Not(c)` | `not (…)` |
+| `RawCondition(sql, args…)` | `sql` as it is, with its own named arguments (do not name them `p1`, `p2`…) |
+
+A nil `Where` means every row, as in SQL: an `UpdateWith` or `DeleteWith` without `Where` changes the whole table.
+
+### Differences per dialect
+
+| | PostgreSQL | SQLite | SQL Server |
+|---|---|---|---|
+| `Limit: 50, Offset: 120` | ` limit 50 offset 120` | ` limit 50 offset 120` | ` offset 120 rows fetch next 50 rows only` |
+| `Offset` without `Limit` | ` offset 10` | ` limit -1 offset 10` | ` offset 10 rows` |
+| `Limit`/`Offset` without `OrderBy` | as above | as above | ` order by (select null)` first (row order undefined) |
+| `Returning: ["id"]` | ` returning "id"` at the end | ` returning "id"` at the end | `output inserted.[id]` before `values`/`where` (`deleted.` in a delete) |
+| Upsert | `insert … on conflict ("k") do update set "c" = excluded."c"` (`do nothing` without update columns) | same as PostgreSQL | `merge into [t] with (holdlock) as target using (values (…)) as source (…) on target.[k] = source.[k] when matched then update set … when not matched then insert … [output inserted.…];` |
+
+- `Returning` needs SQLite 3.35 (included in `modernc.org/sqlite`). Read returned columns with `SQLExecutor.Query` or `QueryRow`.
+- With `do nothing` (PostgreSQL, SQLite), a conflicting row returns nothing even with `Returning`.
+- `ConflictColumns` must match a primary key or unique constraint in PostgreSQL and SQLite.
+- `Increment(0)` writes `"c" = "c" + @p1`: it changes nothing but still locks the row inside a transaction.
+- `UpdateWith` with an empty `Set` produces invalid SQL; the database rejects it.
+
+## DML with equality conditions
+
+The older methods are kept. The generic builder writes DML in lowercase and DDL in uppercase. Every method has a plain version (returns only SQL with `@column` placeholders) and a `…WithValues` version (returns SQL and arguments already converted by the dialect).
 
 | Method | SQL |
 |---|---|
@@ -103,7 +145,7 @@ The generic builder writes DML in lowercase and DDL in uppercase. Every DML meth
 | `Select(t, cols, where)` | `select "a","b" from "t" where "id" = @id` |
 | `SelectWithPagination(sql, size, page)` | see [Pagination](#pagination) |
 
-- `where` conditions are always `column = @column`, joined with ` and `. There is no `or`, `in`, `is null`, `<`, `order by` nor `returning` yet ([status.md](status.md#roadmap)).
+- `where` conditions are always `column = @column`, joined with ` and `; a `nil` value never matches (`= NULL`). Use [Queries](#queries) for anything else.
 - Without `where`, `Update`, `Delete` and `Select` end with a trailing space (`select "a" from "t" `). Callers that append text rely on it.
 - `…WithValues` sorts columns and arguments by name (`ColumnsValues.ToColumns` / `ToNamedArgs`), so the output is deterministic.
 - In `UpdateWithValues`, `values` must contain the `set` columns and the `where` columns.
@@ -131,7 +173,7 @@ Every table, column and constraint name in generated SQL goes through `QuoteIden
 
 ## Pagination
 
-`SelectWithPagination(sql, size, number)` appends to an existing `select`. `size == 0` returns the SQL unchanged; `number` starts at 1.
+For any offset, use `SelectWith` with `Limit` and `Offset` ([Queries](#queries)). `SelectWithPagination(sql, size, number)` appends to an existing `select`. `size == 0` returns the SQL unchanged; `number` starts at 1.
 
 | Dialect | Appended text |
 |---|---|
