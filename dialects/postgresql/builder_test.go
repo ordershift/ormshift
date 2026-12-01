@@ -45,10 +45,34 @@ type failingValuer struct{}
 
 func (failingValuer) Value() (driver.Value, error) { return nil, errors.New("boom") }
 
+// decimalValuer has a value-receiver Value, like decimal.Decimal: calling it on a nil pointer panics.
+type decimalValuer struct{ text string }
+
+func (d decimalValuer) Value() (driver.Value, error) { return d.text, nil }
+
+// flagValuer has a value-receiver Value that returns a bool.
+type flagValuer struct{ on bool }
+
+func (f flagValuer) Value() (driver.Value, error) { return f.on, nil }
+
+// pointerValuer has a pointer-receiver Value that handles nil, so it is still called.
+type pointerValuer struct{}
+
+func (p *pointerValuer) Value() (driver.Value, error) {
+	if p == nil {
+		return true, nil
+	}
+	return false, nil
+}
+
 func TestInteroperateSQLCommandWithNamedArgsConvertsBooleans(t *testing.T) {
 	builder := postgresql.Driver().SQLBuilder()
 	yes, no := true, false
 	var nilBool *bool
+	var nilDecimal *decimalValuer
+	var nilFlag *flagValuer
+	var nilPointerValuer *pointerValuer
+	decimal := &decimalValuer{text: "1.5"}
 	tests := []struct {
 		name     string
 		value    any
@@ -62,6 +86,14 @@ func TestInteroperateSQLCommandWithNamedArgsConvertsBooleans(t *testing.T) {
 		{"valid sql.NullBool", sql.NullBool{Bool: true, Valid: true}, 1},
 		{"invalid sql.NullBool is kept", sql.NullBool{}, sql.NullBool{}},
 		{"valuer of another type is kept", sql.NullString{String: "x", Valid: true}, sql.NullString{String: "x", Valid: true}},
+		{"nil pointer to a value-receiver valuer is NULL", nilDecimal, nil},
+		{"nil pointer to a value-receiver bool valuer is NULL", nilFlag, nil},
+		{"pointer to a value-receiver valuer is kept", decimal, decimal},
+		{"pointer to a value-receiver bool valuer is converted", &flagValuer{on: true}, 1},
+		{"value-receiver valuer is kept", decimalValuer{text: "2"}, decimalValuer{text: "2"}},
+		{"nil pointer-receiver valuer is still called", nilPointerValuer, 1},
+		{"nil is kept", nil, nil},
+		{"int is kept", 42, 42},
 		{"other values are kept", "x", "x"},
 	}
 	for _, tt := range tests {

@@ -1,6 +1,7 @@
 package ormshift_test
 
 import (
+	"database/sql/driver"
 	"errors"
 	"strings"
 	"testing"
@@ -14,6 +15,11 @@ import (
 
 // The integration tests run the generated SQL on real databases: SQLite always, PostgreSQL and
 // SQL Server when their ORMSHIFT_TEST_* variables are set (see testutils.ForEachDatabase and the CI).
+
+// itDecimal has a value-receiver Value, like decimal.Decimal.
+type itDecimal struct{ text string }
+
+func (d itDecimal) Value() (driver.Value, error) { return d.text, nil }
 
 func createIntegrationTables(t *testing.T, db *ormshift.Database) {
 	t.Helper()
@@ -172,6 +178,16 @@ func TestIntegrationSchemaAndQueries(t *testing.T) {
 		if _, err := ex.Exec(q, args...); err == nil {
 			t.Error("the unique index on description must reject a duplicate")
 		}
+
+		// A nil pointer to a type with a value-receiver Value (like *decimal.Decimal) is NULL.
+		var nilRate *itDecimal
+		for code, rate := range map[string]*itDecimal{"G": nilRate, "H": {text: "2.5000"}} {
+			q, args = b.InsertWithValues("it_product", ormshift.ColumnsValues{"code": code, "description": "product " + code, "rate": rate})
+			if _, err := ex.Exec(q, args...); !testutils.AssertNilError(t, err, "insert pointer valuer "+code) {
+				return
+			}
+		}
+		testutils.AssertEqualWithLabel(t, "G", productCodes(t, db, ormshift.SelectParams{Where: ormshift.And(ormshift.In("code", "G", "H"), ormshift.IsNull("rate"))}), "nil pointer valuer is NULL")
 
 		page := b.SelectWithPagination(b.Select("it_product", []string{"code"}, nil), 2, 2)
 		rows, err := ex.Query(page)
