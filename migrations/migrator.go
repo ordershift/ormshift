@@ -1,6 +1,7 @@
 package migrations
 
 import (
+	"database/sql"
 	"fmt"
 	"reflect"
 	"slices"
@@ -16,7 +17,8 @@ type Migrator struct {
 	database          *ormshift.Database
 	config            *MigratorConfig
 	migrations        []Migration
-	appliedMigrations map[string]bool
+	appliedMigrations map[string]string  // name -> checksum ("" when applied before checksums existed)
+	current           *ormshift.Database // bound to the running transaction or dry run; nil otherwise
 }
 
 func NewMigrator(database *ormshift.Database, config *MigratorConfig) (*Migrator, error) {
@@ -29,14 +31,10 @@ func NewMigrator(database *ormshift.Database, config *MigratorConfig) (*Migrator
 		return nil, failedToMigrate(err)
 	}
 
-	appliedMigrationNames, err := getAppliedMigrationNames(database, config)
+	appliedMigrations, err := getAppliedMigrations(database, config)
 	if err != nil {
 		err := errs.FailedTo("get applied migration names", err)
 		return nil, failedToMigrate(err)
-	}
-	appliedMigrations := make(map[string]bool, len(appliedMigrationNames))
-	for _, name := range appliedMigrationNames {
-		appliedMigrations[name] = true
 	}
 
 	return &Migrator{
@@ -62,45 +60,94 @@ func (m *Migrator) Add(migration Migration) {
 	}
 }
 
+// ApplyAllMigrations applies, in order, the migrations not applied yet. Each one runs inside its
+// own transaction (unless the config says WithoutTransactions), together with the record of the
+// migration and its checksum, so a failing migration leaves no trace.
 func (m *Migrator) ApplyAllMigrations() error {
 	for _, migration := range m.migrations {
 		migrationName := nameOf(migration)
-		if !m.isApplied(migrationName) {
-			err := migration.Up(m)
-			if err != nil {
+		if m.isApplied(migrationName) {
+			continue
+		}
+		// A migration that fails in the dry run (e.g. one that reads data) gets no checksum: the real
+		// run below still applies it, or reports its error.
+		checksum, _ := m.checksumOf(migration)
+		err := m.run(func() error {
+			if err := migration.Up(m); err != nil {
 				return errs.FailedTo(fmt.Sprintf("apply migration %q", migrationName), err)
 			}
-			err = m.recordAppliedMigration(migrationName)
-			if err != nil {
+			if err := m.recordAppliedMigration(migrationName, checksum); err != nil {
 				return errs.FailedTo(fmt.Sprintf("record applied migration %q", migrationName), err)
 			}
-			m.appliedMigrations[migrationName] = true
+			return nil
+		})
+		if err != nil {
+			return err
 		}
+		m.appliedMigrations[migrationName] = checksum
 	}
 	return nil
 }
 
+// RevertLastAppliedMigration runs Down of the last applied migration, in list order, and deletes
+// its record, inside a transaction unless the config says WithoutTransactions.
 func (m *Migrator) RevertLastAppliedMigration() error {
 	for i := len(m.migrations) - 1; i >= 0; i-- {
 		migration := m.migrations[i]
 		migrationName := nameOf(migration)
-		if m.isApplied(migrationName) {
-			err := migration.Down(m)
-			if err != nil {
+		if !m.isApplied(migrationName) {
+			continue
+		}
+		err := m.run(func() error {
+			if err := migration.Down(m); err != nil {
 				return errs.FailedTo(fmt.Sprintf("revert migration %q", migrationName), err)
 			}
-			err = m.deleteAppliedMigration(migrationName)
-			if err != nil {
+			if err := m.deleteAppliedMigration(migrationName); err != nil {
 				return errs.FailedTo(fmt.Sprintf("delete applied migration %q", migrationName), err)
 			}
-			delete(m.appliedMigrations, migrationName)
 			return nil
+		})
+		if err != nil {
+			return err
 		}
+		delete(m.appliedMigrations, migrationName)
+		return nil
 	}
 	return nil
 }
 
+// ValidateAppliedMigrations recomputes the checksum of every applied migration of the list and
+// returns one error per migration whose checksum differs from the one recorded when it was
+// applied, i.e. a migration that was changed afterwards (issue #10). Migrations applied before
+// checksums existed have none and are not checked. The caller decides what to do with the
+// errors, e.g. stop the program at startup.
+func (m *Migrator) ValidateAppliedMigrations() []error {
+	var problems []error
+	for _, migration := range m.AppliedMigrations() {
+		migrationName := nameOf(migration)
+		recorded := m.appliedMigrations[migrationName]
+		if recorded == "" {
+			continue
+		}
+		label := fmt.Sprintf("validate migration %q", migrationName)
+		checksum, err := m.checksumOf(migration)
+		if err != nil {
+			problems = append(problems, errs.FailedTo(label, err))
+			continue
+		}
+		if checksum != recorded {
+			problems = append(problems, errs.FailedTo(label, errs.Invalid("checksum: the migration changed after it was applied")))
+		}
+	}
+	return problems
+}
+
+// Database is the database a migration works on. While Up or Down runs inside a transaction, its
+// SQLExecutor and DBSchema go through that transaction: use them, not Database().DB().
 func (m *Migrator) Database() *ormshift.Database {
+	if m.current != nil {
+		return m.current
+	}
 	return m.database
 }
 
@@ -111,8 +158,7 @@ func (m *Migrator) Migrations() []Migration {
 func (m *Migrator) AppliedMigrations() []Migration {
 	migrations := []Migration{}
 	for _, migration := range m.Migrations() {
-		name := nameOf(migration)
-		if m.appliedMigrations[name] {
+		if m.isApplied(nameOf(migration)) {
 			migrations = append(migrations, migration)
 		}
 	}
@@ -124,70 +170,101 @@ func (m *Migrator) isApplied(migrationName string) bool {
 	return exists
 }
 
-func (m *Migrator) recordAppliedMigration(migrationName string) error {
-	q, p := m.database.SQLBuilder().InsertWithValues(
+// run calls step inside a transaction (or directly, WithoutTransactions), with Database() bound
+// to that transaction while it runs.
+func (m *Migrator) run(step func() error) error {
+	if !m.config.UsesTransactions() {
+		return step()
+	}
+	tx, err := m.database.DB().Begin()
+	if err != nil {
+		return errs.FailedTo("begin migration transaction", err)
+	}
+	m.current = m.database.WithExecutor(tx, m.database.DBSchema().WithQuerier(tx))
+	defer func() { m.current = nil }()
+	if err := step(); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return errs.FailedTo("commit migration transaction", err)
+	}
+	return nil
+}
+
+func (m *Migrator) recordAppliedMigration(migrationName, checksum string) error {
+	q, p := m.Database().SQLBuilder().InsertWithValues(
 		m.config.table,
 		ormshift.ColumnsValues{
 			m.config.nameCol:      migrationName,
 			m.config.appliedAtCol: time.Now().UTC(),
+			m.config.checksumCol:  checksum,
 		},
 	)
-	_, err := m.database.SQLExecutor().Exec(q, p...)
+	_, err := m.Database().SQLExecutor().Exec(q, p...)
 	return err
 }
 
 func (m *Migrator) deleteAppliedMigration(migrationName string) error {
-	q, p := m.database.SQLBuilder().DeleteWithValues(
+	q, p := m.Database().SQLBuilder().DeleteWithValues(
 		m.config.table,
 		ormshift.ColumnsValues{
 			m.config.nameCol: migrationName,
 		},
 	)
-	_, err := m.database.SQLExecutor().Exec(q, p...)
+	_, err := m.Database().SQLExecutor().Exec(q, p...)
 	return err
 }
 
-func getAppliedMigrationNames(database *ormshift.Database, config *MigratorConfig) (migrationNames []string, err error) {
+// getAppliedMigrations returns the applied migration names and their checksums ("" when the
+// migration was applied before checksums existed).
+func getAppliedMigrations(database *ormshift.Database, config *MigratorConfig) (applied map[string]string, err error) {
 	err = ensureMigrationsTableExists(database, config)
 	if err != nil {
-		return
+		return nil, err
 	}
 
-	q, p := database.SQLBuilder().InteroperateSQLCommandWithNamedArgs(
-		fmt.Sprintf(
-			"select %s from %s order by %s",
-			database.SQLBuilder().QuoteIdentifier(config.nameCol),
-			database.SQLBuilder().QuoteIdentifier(config.table),
-			database.SQLBuilder().QuoteIdentifier(config.nameCol),
-		),
-	)
+	q, p := database.SQLBuilder().SelectWith(ormshift.SelectParams{
+		Table:   config.table,
+		Columns: []string{config.nameCol, config.checksumCol},
+		OrderBy: []ormshift.OrderBy{ormshift.Asc(config.nameCol)},
+	})
 	migrationsRows, err := database.SQLExecutor().Query(q, p...)
 	if err != nil {
-		return
+		return nil, err
 	}
 	defer func() {
 		if closeErr := migrationsRows.Close(); closeErr != nil && err == nil {
 			err = closeErr
 		}
 	}()
+	applied = map[string]string{}
 	for migrationsRows.Next() {
 		var migrationName string
-		err = migrationsRows.Scan(&migrationName)
-		if err != nil {
-			break
+		var checksum sql.NullString
+		if err = migrationsRows.Scan(&migrationName, &checksum); err != nil {
+			return nil, err
 		}
-		migrationNames = append(migrationNames, migrationName)
+		applied[migrationName] = checksum.String
 	}
-	if err == nil {
-		err = migrationsRows.Err()
-	}
-	return
+	return applied, migrationsRows.Err()
 }
 
+// ensureMigrationsTableExists creates the control table, or adds the checksum column to a table
+// created by an older version.
 func ensureMigrationsTableExists(database *ormshift.Database, config *MigratorConfig) error {
 	migrationsTable := schema.NewTable(config.TableName())
 	hasTable, err := database.DBSchema().HasTable(migrationsTable.Name())
-	if err != nil || hasTable {
+	if err != nil {
+		return err
+	}
+	checksumColumn := schema.NewColumnParams{Name: config.ChecksumColumn(), Type: schema.Varchar, Size: 64}
+	if hasTable {
+		hasChecksum, err := database.DBSchema().HasColumn(migrationsTable.Name(), config.ChecksumColumn())
+		if err != nil || hasChecksum {
+			return err
+		}
+		_, err = database.SQLExecutor().Exec(database.SQLBuilder().AlterTableAddColumn(migrationsTable.Name(), schema.NewColumn(checksumColumn)))
 		return err
 	}
 	err = migrationsTable.AddColumns(
@@ -202,6 +279,7 @@ func ensureMigrationsTableExists(database *ormshift.Database, config *MigratorCo
 			Type:    schema.DateTime,
 			NotNull: true,
 		},
+		checksumColumn,
 	)
 	if err != nil {
 		return err

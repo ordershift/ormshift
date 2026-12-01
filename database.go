@@ -30,6 +30,7 @@ type Database struct {
 	connectionString string
 	sqlBuilder       SQLBuilder
 	dbSchema         *schema.DBSchema
+	executor         SQLExecutor // nil: db
 }
 
 func OpenDatabase(driver DatabaseDriver, params ConnectionParams) (*Database, error) {
@@ -69,7 +70,19 @@ func (d *Database) DB() *sql.DB {
 }
 
 func (d *Database) SQLExecutor() SQLExecutor {
+	if d.executor != nil {
+		return d.executor
+	}
 	return d.db
+}
+
+// WithExecutor returns a copy of the database whose SQLExecutor and DBSchema are the given ones,
+// e.g. a *sql.Tx and a schema that queries through it. DB still returns the *sql.DB.
+func (d *Database) WithExecutor(executor SQLExecutor, dbSchema *schema.DBSchema) *Database {
+	copied := *d
+	copied.executor = executor
+	copied.dbSchema = dbSchema
+	return &copied
 }
 
 func (d *Database) DriverName() string {

@@ -101,3 +101,19 @@ q, args = db.SQLBuilder().UpsertWith(ormshift.UpsertParams{
     ConflictColumns: []string{"id"},
 })
 ```
+
+## Migrations run in a transaction and are checksummed
+
+- Each migration now runs, together with its record, inside a transaction. While it runs, `migrator.Database()` goes through that transaction. **Use `migrator.Database().SQLExecutor()` and `.DBSchema()`, never `migrator.Database().DB()`**, which bypasses the transaction. For statements that cannot run in a transaction, use `migrations.NewMigratorConfig().WithoutTransactions()`.
+- Before applying a migration, the migrator runs its `Up` once in a dry run, against a schema in which nothing exists, to compute a checksum (see ADR 0009). `Up` must therefore be deterministic: do not pass values such as `time.Now()` as arguments, and do not cause side effects outside `migrator.Database()`. A migration that reads data is still applied, but gets no checksum.
+- The control table gains a `checksum` column (`WithChecksumColumn` renames it). Tables created by v1 get the column added automatically; their migrations have no checksum.
+- New: `Migrator.ValidateAppliedMigrations() []error` reports applied migrations that were edited afterwards:
+
+```go
+migrator, err := migrations.Migrate(db, migrations.NewMigratorConfig(), M0001{}, M0002{})
+if problems := migrator.ValidateAppliedMigrations(); len(problems) > 0 {
+    log.Fatal(errors.Join(problems...))
+}
+```
+
+- `schema.NewDBSchema` accepts any `schema.Querier` (`*sql.DB` and `*sql.Tx` both work), so existing calls with a `*sql.DB` still compile.

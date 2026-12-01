@@ -112,3 +112,32 @@ func TestHasTableAndHasColumnFailWhenDatabaseIsClosed(t *testing.T) {
 	testutils.AssertEqualWithLabel(t, false, has, "DBSchema.HasColumn")
 	testutils.AssertErrorMessage(t, `failed to check table "product_attribute": sql: database is closed`, err, "DBSchema.HasColumn")
 }
+
+func TestNewEmptyDBSchema(t *testing.T) {
+	empty := schema.NewEmptyDBSchema()
+	testutils.AssertEqualWithLabel(t, false, testutils.NoError[bool](t)(empty.HasTable("any")), "HasTable")
+	testutils.AssertEqualWithLabel(t, false, testutils.NoError[bool](t)(empty.HasColumn("any", "c")), "HasColumn")
+}
+
+func TestDBSchemaWithQuerierSeesTheTransaction(t *testing.T) {
+	db, err := ormshift.OpenDatabase(sqlite.Driver(), ormshift.ConnectionParams{InMemory: true})
+	if !testutils.AssertNotNilResultAndNilError(t, db, err, "ormshift.OpenDatabase") {
+		return
+	}
+	defer func() { _ = db.Close() }()
+	tx, err := db.DB().Begin()
+	if !testutils.AssertNilError(t, err, "DB.Begin") {
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`CREATE TABLE "in_tx" ("c" INTEGER)`); !testutils.AssertNilError(t, err, "tx.Exec") {
+		return
+	}
+	inTx := db.DBSchema().WithQuerier(tx)
+	testutils.AssertEqualWithLabel(t, true, testutils.NoError[bool](t)(inTx.HasColumn("in_tx", "c")), "HasColumn through the transaction")
+
+	txDB := db.WithExecutor(tx, inTx)
+	testutils.AssertEqualWithLabel(t, true, txDB.DBSchema() == inTx, "Database.WithExecutor DBSchema")
+	testutils.AssertEqualWithLabel(t, true, txDB.SQLExecutor() == ormshift.SQLExecutor(tx), "Database.WithExecutor SQLExecutor")
+	testutils.AssertEqualWithLabel(t, true, db.SQLExecutor() == ormshift.SQLExecutor(db.DB()), "original Database keeps its executor")
+}
