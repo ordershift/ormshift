@@ -169,7 +169,7 @@ Every table, column and constraint name in generated SQL goes through `QuoteIden
 | PostgreSQL | `@name` → `$n`, where `n` is the position of the argument with that name (case-insensitive); unknown `@names` are left as they are | plain values; booleans become `int` 1/0 (the column is `SMALLINT`) |
 | SQLite, SQL Server | unchanged | the `sql.NamedArg` values themselves |
 
-- PostgreSQL converts `bool`, `*bool` (a `nil` pointer stays `NULL`) and any `driver.Valuer` whose value is a `bool`, such as a valid `sql.NullBool`. Other values, and a `Valuer` that fails, are passed unchanged.
+- PostgreSQL converts `bool`, `*bool` (a `nil` pointer stays `NULL`) and any `driver.Valuer` whose value is a `bool`, such as a valid `sql.NullBool`. A `nil` pointer to a type whose `Value` method has a value receiver (e.g. a `nil` `*decimal.Decimal`) becomes `NULL` without calling `Value`, as `database/sql` does. Other values, and a `Valuer` that fails, are passed unchanged.
 - A literal `@` in SQL text followed by an identifier (for example inside a string) is also treated as a placeholder in PostgreSQL when an argument with that name exists.
 
 ## Pagination

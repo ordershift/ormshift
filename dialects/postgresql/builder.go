@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"fmt"
+	"reflect"
 	"regexp"
 	"strings"
 
@@ -157,7 +158,8 @@ func (sb *postgresqlBuilder) InteroperateSQLCommandWithNamedArgs(sql string, arg
 
 // booleanAsSmallint converts booleans to 1/0, because Boolean columns are SMALLINT in PostgreSQL.
 // It handles bool, *bool (nil stays NULL) and a driver.Valuer whose value is a bool (e.g. sql.NullBool).
-// Other values are returned unchanged.
+// A nil pointer to a type with a value-receiver Value method (e.g. a nil *decimal.Decimal) becomes
+// NULL, as database/sql does, because calling Value on it would panic. Other values are returned unchanged.
 func booleanAsSmallint(value any) any {
 	switch v := value.(type) {
 	case bool:
@@ -171,6 +173,9 @@ func booleanAsSmallint(value any) any {
 		}
 		return booleanAsSmallint(*v)
 	case driver.Valuer:
+		if isNilPointerToValuer(v) {
+			return nil
+		}
 		inner, err := v.Value()
 		if err != nil {
 			// let the driver call Value again and report the error
@@ -183,6 +188,16 @@ func booleanAsSmallint(value any) any {
 	default:
 		return value
 	}
+}
+
+var valuerType = reflect.TypeFor[driver.Valuer]()
+
+// isNilPointerToValuer reports whether value is a nil pointer whose element type implements
+// driver.Valuer (a value-receiver Value method), the check callValuerValue does in database/sql.
+// A pointer-receiver Value method is still called, as database/sql does.
+func isNilPointerToValuer(value driver.Valuer) bool {
+	v := reflect.ValueOf(value)
+	return v.Kind() == reflect.Pointer && v.IsNil() && v.Type().Elem().Implements(valuerType)
 }
 
 func (sb *postgresqlBuilder) SelectWith(params ormshift.SelectParams) (string, []any) {
