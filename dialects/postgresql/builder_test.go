@@ -2,6 +2,8 @@ package postgresql_test
 
 import (
 	"database/sql"
+	"database/sql/driver"
+	"errors"
 	"testing"
 
 	"github.com/ordershift/ormshift"
@@ -37,6 +39,52 @@ func TestInteroperateSQLCommandWithNamedArgs(t *testing.T) {
 	expectedSQL = "delete from user where id = @id"
 	testutils.AssertEqualWithLabel(t, expectedSQL, returnedSQL, "DriverPostgresql.InteroperateSQLCommandWithNamedArgs.SQL")
 	testutils.AssertEqualWithLabel(t, "admin", returnedValue[0].(string), "DriverPostgresql.InteroperateSQLCommandWithNamedArgs.Value.1")
+}
+
+type failingValuer struct{}
+
+func (failingValuer) Value() (driver.Value, error) { return nil, errors.New("boom") }
+
+func TestInteroperateSQLCommandWithNamedArgsConvertsBooleans(t *testing.T) {
+	builder := postgresql.Driver().SQLBuilder()
+	yes, no := true, false
+	var nilBool *bool
+	tests := []struct {
+		name     string
+		value    any
+		expected any
+	}{
+		{"bool true", true, 1},
+		{"bool false", false, 0},
+		{"*bool true", &yes, 1},
+		{"*bool false", &no, 0},
+		{"nil *bool stays NULL", nilBool, nil},
+		{"valid sql.NullBool", sql.NullBool{Bool: true, Valid: true}, 1},
+		{"invalid sql.NullBool is kept", sql.NullBool{}, sql.NullBool{}},
+		{"valuer of another type is kept", sql.NullString{String: "x", Valid: true}, sql.NullString{String: "x", Valid: true}},
+		{"other values are kept", "x", "x"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, values := builder.InteroperateSQLCommandWithNamedArgs("select @v", sql.Named("v", tt.value))
+			if values[0] != tt.expected {
+				t.Errorf("value = %#v, want %#v", values[0], tt.expected)
+			}
+		})
+	}
+
+	_, values := builder.InteroperateSQLCommandWithNamedArgs("select @v", sql.Named("v", failingValuer{}))
+	if _, ok := values[0].(failingValuer); !ok {
+		t.Errorf("a valuer that fails must be kept for the driver to report the error, got %#v", values[0])
+	}
+}
+
+func TestVarcharWithoutSizeHasNoLimit(t *testing.T) {
+	sqlBuilder := postgresql.Driver().SQLBuilder()
+
+	tbl := schema.NewTable("note")
+	_ = tbl.AddColumns(schema.NewColumnParams{Name: "text", Type: schema.Varchar, NotNull: true})
+	testutils.AssertEqualWithLabel(t, "CREATE TABLE \"note\" (\"text\" VARCHAR NOT NULL);", sqlBuilder.CreateTable(tbl), "SQLBuilder.CreateTable")
 }
 
 func TestCreateTable(t *testing.T) {

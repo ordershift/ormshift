@@ -1,6 +1,7 @@
 package migrations_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/ordershift/ormshift"
@@ -99,4 +100,39 @@ func TestMigrateFailsWhenMigrationUpFails(t *testing.T) {
 		return
 	}
 	testutils.AssertErrorMessage(t, "failed to apply migration \"M003_Bad_Migration_Fails_To_Apply\": intentionally failed to Up", err, "migrations.Migrate")
+}
+
+func TestMigrateWithPointerMigrations(t *testing.T) {
+	db, err := ormshift.OpenDatabase(sqlite.Driver(), ormshift.ConnectionParams{InMemory: true})
+	if !testutils.AssertNilError(t, err, "ormshift.OpenDatabase") {
+		return
+	}
+	defer func() { _ = db.Close() }()
+
+	migrator, err := migrations.Migrate(
+		db,
+		migrations.NewMigratorConfig(),
+		&testutils.M001_Create_Table_User{},
+		&testutils.M002_Alter_Table_User_Add_Column_UpdatedAt{},
+		testutils.M001_Create_Table_User{}, // same migration as the pointer above
+	)
+	if !testutils.AssertNotNilResultAndNilError(t, migrator, err, "migrations.Migrate") {
+		return
+	}
+	testutils.AssertEqualWithLabel(t, 2, len(migrator.Migrations()), "len(Migrator.Migrations)")
+	testutils.AssertEqualWithLabel(t, 2, len(migrator.AppliedMigrations()), "len(Migrator.AppliedMigrations)")
+	testutils.AssertEqualWithLabel(t, true, db.DBSchema().HasColumn("user", "updated_at"), "DBSchema.HasColumn[user.updated_at]")
+
+	var names []string
+	rows, err := db.DB().Query(`select "name" from "__ormshift_migrations" order by "name"`)
+	if !testutils.AssertNilError(t, err, "DB.Query") {
+		return
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var name string
+		_ = rows.Scan(&name)
+		names = append(names, name)
+	}
+	testutils.AssertEqualWithLabel(t, "M001_Create_Table_User,M002_Alter_Table_User_Add_Column_UpdatedAt", strings.Join(names, ","), "recorded migration names")
 }

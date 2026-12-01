@@ -56,7 +56,7 @@ defer func() {
 
 ## Migrations
 
-- A migration is a value type (`struct{}`) with `Up` and `Down` on a **value receiver**. Use value types: the migration name comes from `reflect.TypeOf(m).Name()`, which is empty for pointers ([ADR 0003](decisions/0003-migration-identity-by-type-name.md)).
+- A migration is a `struct{}` with `Up` and `Down` on a **value receiver**, so both `M{}` and `&M{}` satisfy `Migration`. Its name is the name of the type, the same for the value and the pointer ([ADR 0003](decisions/0003-migration-identity-by-type-name.md)).
 - Name them so they sort and read well: `M001_Create_Table_User` (as in `internal/testutils/migrations.go`).
 - Never rename a migration already applied somewhere: the new name would run again.
 - `Up` and `Down` are idempotent: check `migrator.Database().DBSchema().HasTable` / `HasColumn` before changing the schema.

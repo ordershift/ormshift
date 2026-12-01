@@ -3,6 +3,7 @@ package sqlite
 import (
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/ordershift/ormshift"
@@ -29,18 +30,22 @@ func (sb *sqliteBuilder) CreateTable(table schema.Table) string {
 	return fmt.Sprintf("CREATE TABLE %s (%s);", sb.QuoteIdentifier(table.Name()), strings.Join(parts, ","))
 }
 
+// useInlineSingleIntegerAutoIncrementPK finds the column that becomes "INTEGER PRIMARY KEY AUTOINCREMENT",
+// the only form of auto-increment SQLite accepts: the first auto-increment Integer column that is part
+// of the primary key or, when the table has no primary key, the first one of the table.
+// With a composite primary key, the table-level PRIMARY KEY constraint is then left out: the
+// auto-increment column alone is already unique, so the composite key stays unique too (issue #23).
 func (sb *sqliteBuilder) useInlineSingleIntegerAutoIncrementPK(table schema.Table) (bool, string) {
 	pk := table.PrimaryKey()
-	if pk == nil || len(pk.Columns()) != 1 {
-		return false, ""
-	}
-	pkColName := pk.Columns()[0]
 	for _, col := range table.Columns() {
-		if strings.EqualFold(col.Name(), pkColName) {
-			return col.Type() == schema.Integer && col.AutoIncrement(), pkColName
+		if col.Type() != schema.Integer || !col.AutoIncrement() {
+			continue
+		}
+		if pk == nil || slices.ContainsFunc(pk.Columns(), func(c string) bool { return strings.EqualFold(c, col.Name()) }) {
+			return true, col.Name()
 		}
 	}
-	return false, pkColName
+	return false, ""
 }
 
 func (sb *sqliteBuilder) buildCreateTableColumnParts(table schema.Table, useInlinePK bool, pkColName string) []string {

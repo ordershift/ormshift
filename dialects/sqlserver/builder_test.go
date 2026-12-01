@@ -54,42 +54,42 @@ func TestAlterTableAddColumn(t *testing.T) {
 
 	userTableName := testutils.FakeUserTableName(t)
 	updatedAtColumn := testutils.FakeUpdatedAtColumn(t)
-	expectedSQL := "ALTER TABLE [user] ADD COLUMN [updated_at] DATETIME2(6);"
+	expectedSQL := "ALTER TABLE [user] ADD [updated_at] DATETIME2(6);"
 	returnedSQL := sqlBuilder.AlterTableAddColumn(userTableName, updatedAtColumn)
 	testutils.AssertEqualWithLabel(t, expectedSQL, returnedSQL, "SQLBuilder.AlterTableAddColumn")
 
 	createdAtColumn := testutils.FakeCreatedAtColumn(t)
-	expectedSQL = "ALTER TABLE [user] ADD COLUMN [created_at] DATETIMEOFFSET(6) NOT NULL DEFAULT '1900-01-01 00:00:00.000000 +00:00';"
+	expectedSQL = "ALTER TABLE [user] ADD [created_at] DATETIMEOFFSET(6) NOT NULL DEFAULT '1900-01-01 00:00:00.000000 +00:00';"
 	returnedSQL = sqlBuilder.AlterTableAddColumn(userTableName, createdAtColumn)
 	testutils.AssertEqualWithLabel(t, expectedSQL, returnedSQL, "SQLBuilder.AlterTableAddColumn")
 
 	activatedAtColumn := testutils.FakeActivatedAtColumn(t)
-	expectedSQL = "ALTER TABLE [user] ADD COLUMN [activated_at] DATETIME2(6) NOT NULL DEFAULT '1900-01-01 00:00:00.000000';"
+	expectedSQL = "ALTER TABLE [user] ADD [activated_at] DATETIME2(6) NOT NULL DEFAULT '1900-01-01 00:00:00.000000';"
 	returnedSQL = sqlBuilder.AlterTableAddColumn(userTableName, activatedAtColumn)
 	testutils.AssertEqualWithLabel(t, expectedSQL, returnedSQL, "SQLBuilder.AlterTableAddColumn")
 
 	priceColumn := testutils.FakePriceColumn(t)
-	expectedSQL = "ALTER TABLE [user] ADD COLUMN [price] MONEY NOT NULL DEFAULT 0.0;"
+	expectedSQL = "ALTER TABLE [user] ADD [price] MONEY NOT NULL DEFAULT 0.0;"
 	returnedSQL = sqlBuilder.AlterTableAddColumn(userTableName, priceColumn)
 	testutils.AssertEqualWithLabel(t, expectedSQL, returnedSQL, "SQLBuilder.AlterTableAddColumn")
 
 	scoreColumn := testutils.FakeScoreColumn(t)
-	expectedSQL = "ALTER TABLE [user] ADD COLUMN [score] BIGINT NOT NULL DEFAULT 0;"
+	expectedSQL = "ALTER TABLE [user] ADD [score] BIGINT NOT NULL DEFAULT 0;"
 	returnedSQL = sqlBuilder.AlterTableAddColumn(userTableName, scoreColumn)
 	testutils.AssertEqualWithLabel(t, expectedSQL, returnedSQL, "SQLBuilder.AlterTableAddColumn")
 
 	nameColumn := testutils.FakeNameColumn(t)
-	expectedSQL = "ALTER TABLE [user] ADD COLUMN [name] VARCHAR(50) NOT NULL DEFAULT '';"
+	expectedSQL = "ALTER TABLE [user] ADD [name] VARCHAR(50) NOT NULL DEFAULT '';"
 	returnedSQL = sqlBuilder.AlterTableAddColumn(userTableName, nameColumn)
 	testutils.AssertEqualWithLabel(t, expectedSQL, returnedSQL, "SQLBuilder.AlterTableAddColumn")
 
 	columnNotNullOnly := schema.NewColumn(schema.NewColumnParams{Name: "code", Type: schema.Varchar, Size: 20, NotNull: true})
-	expectedSQL = "ALTER TABLE [user] ADD COLUMN [code] VARCHAR(20) NOT NULL DEFAULT '';"
+	expectedSQL = "ALTER TABLE [user] ADD [code] VARCHAR(20) NOT NULL DEFAULT '';"
 	returnedSQL = sqlBuilder.AlterTableAddColumn(userTableName, columnNotNullOnly)
 	testutils.AssertEqualWithLabel(t, expectedSQL, returnedSQL, "SQLBuilder.AlterTableAddColumn with NotNull")
 
 	columnWithCheck := schema.NewColumn(schema.NewColumnParams{Name: "score", Type: schema.Integer, Check: "score >= 0 AND score <= 100"})
-	expectedSQL = "ALTER TABLE [user] ADD COLUMN [score] BIGINT CHECK (score >= 0 AND score <= 100);"
+	expectedSQL = "ALTER TABLE [user] ADD [score] BIGINT CHECK (score >= 0 AND score <= 100);"
 	returnedSQL = sqlBuilder.AlterTableAddColumn(userTableName, columnWithCheck)
 	testutils.AssertEqualWithLabel(t, expectedSQL, returnedSQL, "SQLBuilder.AlterTableAddColumn with Check")
 }
@@ -184,7 +184,41 @@ func TestSelectWithValues(t *testing.T) {
 func TestSelectWithPagination(t *testing.T) {
 	sqlBuilder := sqlserver.Driver().SQLBuilder()
 
-	returnedSQL := sqlBuilder.SelectWithPagination("select * from product", 10, 5)
-	expectedSQL := "select * from product OFFSET 40 ROWS FETCH NEXT 10 ROWS ONLY"
-	testutils.AssertEqualWithLabel(t, expectedSQL, returnedSQL, "SQLBuilder.SelectWithPagination")
+	tests := []struct {
+		name     string
+		sql      string
+		size     uint
+		number   uint
+		expected string
+	}{
+		{"adds an order by when there is none", "select * from product", 10, 5, "select * from product ORDER BY (SELECT NULL) OFFSET 40 ROWS FETCH NEXT 10 ROWS ONLY"},
+		{"keeps the caller order by", "select * from product Order  By [id]", 10, 1, "select * from product Order  By [id] OFFSET 0 ROWS FETCH NEXT 10 ROWS ONLY"},
+		{"does not take a column name as order by", "select [border_by] from product", 10, 2, "select [border_by] from product ORDER BY (SELECT NULL) OFFSET 10 ROWS FETCH NEXT 10 ROWS ONLY"},
+		{"without size returns the sql unchanged", "select * from product", 0, 3, "select * from product"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			returnedSQL := sqlBuilder.SelectWithPagination(tt.sql, tt.size, tt.number)
+			testutils.AssertEqualWithLabel(t, tt.expected, returnedSQL, "SQLBuilder.SelectWithPagination")
+		})
+	}
+}
+
+func TestVarcharWithoutSizeIsMax(t *testing.T) {
+	sqlBuilder := sqlserver.Driver().SQLBuilder()
+
+	tbl := schema.NewTable("note")
+	_ = tbl.AddColumns(schema.NewColumnParams{Name: "text", Type: schema.Varchar})
+	testutils.AssertEqualWithLabel(t, "CREATE TABLE [note] ([text] VARCHAR(MAX));", sqlBuilder.CreateTable(tbl), "SQLBuilder.CreateTable")
+
+	column := schema.NewColumn(schema.NewColumnParams{Name: "text", Type: schema.Varchar, NotNull: true})
+	testutils.AssertEqualWithLabel(t, "ALTER TABLE [note] ADD [text] VARCHAR(MAX) NOT NULL DEFAULT '';", sqlBuilder.AlterTableAddColumn("note", column), "SQLBuilder.AlterTableAddColumn")
+}
+
+func TestAlterTableAddColumnWithAddColumnInTableName(t *testing.T) {
+	sqlBuilder := sqlserver.Driver().SQLBuilder()
+
+	column := schema.NewColumn(schema.NewColumnParams{Name: "c", Type: schema.Integer})
+	expectedSQL := "ALTER TABLE [t ADD COLUMN x] ADD [c] BIGINT;"
+	testutils.AssertEqualWithLabel(t, expectedSQL, sqlBuilder.AlterTableAddColumn("t ADD COLUMN x", column), "SQLBuilder.AlterTableAddColumn")
 }

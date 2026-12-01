@@ -25,7 +25,7 @@ What each dialect generates and where they differ. Keep this file in sync with `
 | `Binary` | `BYTEA` | `BLOB` | `VARBINARY(MAX)` |
 | default | `VARCHAR` | `TEXT` | `VARCHAR` |
 
-- `Varchar` with `Size: 0` produces `VARCHAR(0)` in PostgreSQL and SQL Server. PostgreSQL rejects it; always set `Size` (see [status.md](status.md#attention-points)).
+- `Varchar` with `Size: 0` has no length limit: `VARCHAR` in PostgreSQL, `VARCHAR(MAX)` in SQL Server and `TEXT` in SQLite.
 - `Decimal` is a floating-point type in every dialect: there is no precision/scale yet.
 - There is no `Date` (date without time) type yet.
 
@@ -45,7 +45,7 @@ Order of the parts, per dialect (`columnDefinition` in each `builder.go`):
 
 - **PostgreSQL:** `BIGSERIAL`, whatever the declared type.
 - **SQL Server:** `IDENTITY (1, 1)`.
-- **SQLite:** only works as `INTEGER PRIMARY KEY AUTOINCREMENT`. `CreateTable` writes `"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT` inline (and no separate `PRIMARY KEY` constraint) when the primary key has exactly one column and that column is an auto-increment `Integer`. In any other case the column gets a plain `AUTOINCREMENT`, which SQLite rejects (issue #23).
+- **SQLite:** only works as `INTEGER PRIMARY KEY AUTOINCREMENT`. `CreateTable` writes `"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT` inline, with no separate `PRIMARY KEY` constraint, for the first auto-increment `Integer` column that is part of the primary key, or of the table when it has no primary key. A composite primary key that contains that column is therefore left out: the column alone is unique, so the composite stays unique too (issue #23). An auto-increment column outside an existing primary key, or of another type, still gets a plain `AUTOINCREMENT`, which SQLite rejects.
 
 ## CREATE TABLE
 
@@ -61,7 +61,7 @@ CREATE TABLE <table> (<columns>, CONSTRAINT <PK_table> PRIMARY KEY (<cols>),
 
 ## ALTER TABLE
 
-- `AlterTableAddColumn(table, column)` → `ALTER TABLE <t> ADD COLUMN <definition>[ DEFAULT <value>];`, the same text in every dialect.
+- `AlterTableAddColumn(table, column)` → `ALTER TABLE <t> ADD COLUMN <definition>[ DEFAULT <value>];` in PostgreSQL and SQLite, and `ALTER TABLE <t> ADD <definition>…;` in SQL Server, which does not accept the `COLUMN` keyword.
 - When the column is `NotNull` and has no `Default`, a default is added so that existing rows get a value:
 
 | Type | Default |
@@ -72,8 +72,7 @@ CREATE TABLE <table> (<columns>, CONSTRAINT <PK_table> PRIMARY KEY (<cols>),
 | `DateTimeOffSet` | `'1900-01-01 00:00:00.000000 +00:00'` |
 | others | `''` |
 
-- `AlterTableDropColumn(table, column)` → `ALTER TABLE <t> DROP COLUMN <c>;`.
-- SQL Server does not accept the `COLUMN` keyword after `ADD` (`ALTER TABLE t ADD c …`); see [status.md](status.md#attention-points).
+- `AlterTableDropColumn(table, column)` → `ALTER TABLE <t> DROP COLUMN <c>;` in every dialect.
 
 ## DML
 
@@ -107,10 +106,10 @@ Every table, column and constraint name in generated SQL goes through `QuoteIden
 
 | Dialect | SQL | Arguments |
 |---|---|---|
-| PostgreSQL | `@name` → `$n`, where `n` is the position of the argument with that name (case-insensitive); unknown `@names` are left as they are | plain values; `bool` becomes `int` 1/0 (the column is `SMALLINT`) |
+| PostgreSQL | `@name` → `$n`, where `n` is the position of the argument with that name (case-insensitive); unknown `@names` are left as they are | plain values; booleans become `int` 1/0 (the column is `SMALLINT`) |
 | SQLite, SQL Server | unchanged | the `sql.NamedArg` values themselves |
 
-- Only `bool` is converted in PostgreSQL. A `*bool` or a `driver.Valuer` that returns a `bool` is passed as is and fails against a `SMALLINT` column.
+- PostgreSQL converts `bool`, `*bool` (a `nil` pointer stays `NULL`) and any `driver.Valuer` whose value is a `bool`, such as a valid `sql.NullBool`. Other values, and a `Valuer` that fails, are passed unchanged.
 - A literal `@` in SQL text followed by an identifier (for example inside a string) is also treated as a placeholder in PostgreSQL when an argument with that name exists.
 
 ## Pagination
@@ -120,9 +119,9 @@ Every table, column and constraint name in generated SQL goes through `QuoteIden
 | Dialect | Appended text |
 |---|---|
 | PostgreSQL, SQLite | ` LIMIT size` and, when `number > 1`, ` OFFSET size*(number-1)` |
-| SQL Server | ` OFFSET size*(number-1) ROWS FETCH NEXT size ROWS ONLY` |
+| SQL Server | `[ ORDER BY (SELECT NULL)] OFFSET size*(number-1) ROWS FETCH NEXT size ROWS ONLY` |
 
-SQL Server only accepts `OFFSET … FETCH` after an `ORDER BY`, which the caller must already have written in `sql`. Only multiples of the page size can be skipped.
+SQL Server only accepts `OFFSET … FETCH` after an `ORDER BY`. When `sql` has none (case-insensitive search for `order by`), `ORDER BY (SELECT NULL)` is added, which makes the statement valid but leaves the row order undefined: write your own `order by` for stable pages. Only multiples of the page size can be skipped.
 
 ## Connection strings
 

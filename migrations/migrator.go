@@ -52,9 +52,9 @@ func failedToMigrate(err error) error {
 }
 
 func (m *Migrator) Add(migration Migration) {
-	migrationName := reflect.TypeOf(migration).Name()
+	migrationName := nameOf(migration)
 	contains := slices.ContainsFunc(m.migrations, func(m Migration) bool {
-		name := reflect.TypeOf(m).Name()
+		name := nameOf(m)
 		return strings.EqualFold(migrationName, name)
 	})
 	if !contains {
@@ -64,7 +64,7 @@ func (m *Migrator) Add(migration Migration) {
 
 func (m *Migrator) ApplyAllMigrations() error {
 	for _, migration := range m.migrations {
-		migrationName := reflect.TypeOf(migration).Name()
+		migrationName := nameOf(migration)
 		if !m.isApplied(migrationName) {
 			err := migration.Up(m)
 			if err != nil {
@@ -83,7 +83,7 @@ func (m *Migrator) ApplyAllMigrations() error {
 func (m *Migrator) RevertLastAppliedMigration() error {
 	for i := len(m.migrations) - 1; i >= 0; i-- {
 		migration := m.migrations[i]
-		migrationName := reflect.TypeOf(migration).Name()
+		migrationName := nameOf(migration)
 		if m.isApplied(migrationName) {
 			err := migration.Down(m)
 			if err != nil {
@@ -111,7 +111,7 @@ func (m *Migrator) Migrations() []Migration {
 func (m *Migrator) AppliedMigrations() []Migration {
 	migrations := []Migration{}
 	for _, migration := range m.Migrations() {
-		name := reflect.TypeOf(migration).Name()
+		name := nameOf(migration)
 		if m.appliedMigrations[name] {
 			migrations = append(migrations, migration)
 		}
@@ -209,4 +209,14 @@ func ensureMigrationsTableExists(database *ormshift.Database, config *MigratorCo
 
 	_, err = database.SQLExecutor().Exec(database.SQLBuilder().CreateTable(migrationsTable))
 	return err
+}
+
+// nameOf returns the identity of a migration: the name of its Go type. A migration passed as a
+// pointer has the same name as its value type, so &M{} and M{} are the same migration.
+func nameOf(migration Migration) string {
+	t := reflect.TypeOf(migration)
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return t.Name()
 }
