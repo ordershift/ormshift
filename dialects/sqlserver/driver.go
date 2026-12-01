@@ -3,6 +3,7 @@ package sqlserver
 import (
 	"database/sql"
 	"fmt"
+	"net/url"
 
 	// Blank import to register the SQL Server driver
 	_ "github.com/microsoft/go-mssqldb"
@@ -25,15 +26,32 @@ func (d *sqlserverDriver) Name() string {
 	return "sqlserver"
 }
 
+// ConnectionString uses the URL format of go-mssqldb, sqlserver://user:password@host:port/instance?database=db,
+// so that user, password and options are escaped (a ";" in a password does not break it).
+// Host defaults to localhost; the port is left out when 0.
 func (d *sqlserverDriver) ConnectionString(params ormshift.ConnectionParams) string {
-	hostInstanceAndPort := params.Host
-	if params.Instance != "" {
-		hostInstanceAndPort = fmt.Sprintf("%s\\%s", params.Host, params.Instance)
+	host := params.Host
+	if host == "" {
+		host = "localhost"
 	}
 	if params.Port > 0 {
-		hostInstanceAndPort += fmt.Sprintf(";port=%d", params.Port)
+		host = fmt.Sprintf("%s:%d", host, params.Port)
 	}
-	return fmt.Sprintf("server=%s;user id=%s;password=%s;database=%s", hostInstanceAndPort, params.User, params.Password, params.Database)
+	query := url.Values{}
+	for key, values := range params.Options {
+		query[key] = values
+	}
+	if params.Database != "" {
+		query.Set("database", params.Database)
+	}
+	u := url.URL{
+		Scheme:   "sqlserver",
+		User:     url.UserPassword(params.User, params.Password),
+		Host:     host,
+		Path:     params.Instance,
+		RawQuery: query.Encode(),
+	}
+	return u.String()
 }
 
 func (d *sqlserverDriver) SQLBuilder() ormshift.SQLBuilder {

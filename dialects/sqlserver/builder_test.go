@@ -99,7 +99,7 @@ func TestAlterTableDropColumn(t *testing.T) {
 
 	userTableName := testutils.FakeUserTableName(t)
 	updatedAtColumnName := testutils.FakeUpdatedAtColumnName(t)
-	expectedSQL := "ALTER TABLE [user] DROP COLUMN [updated_at];"
+	expectedSQL := "DECLARE @df sysname = (SELECT d.name FROM sys.default_constraints d JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id WHERE d.parent_object_id = OBJECT_ID(N'[user]') AND c.name = N'updated_at'); IF @df IS NOT NULL EXEC(N'ALTER TABLE [user] DROP CONSTRAINT [' + @df + N']'); ALTER TABLE [user] DROP COLUMN [updated_at];"
 	returnedSQL := sqlBuilder.AlterTableDropColumn(userTableName, updatedAtColumnName)
 	testutils.AssertEqualWithLabel(t, expectedSQL, returnedSQL, "SQLBuilder.AlterTableDropColumn")
 }

@@ -79,7 +79,7 @@ if err != nil || hasTable {
 - External test packages (`package schema_test`, `package sqlite_test`): test only the public API. The generic builder is tested through `internal_test`.
 - Assertions come from `internal/testutils` (`AssertEqualWithLabel`, `AssertNilError`, `AssertErrorMessage`, `AssertNotNilResultAndNilError`…). They return `bool` so the test can stop: `if !testutils.AssertNilError(t, err, "DB.Exec") { return }`.
 - Fixtures and fakes also live in `internal/testutils`: tables (`FakeUserTable`, `FakeProductAttributeTable`, `FakeTableWithCompositeFKAndUC`), columns, migrations (`M001_…`) and drivers that fail on purpose (`NewFakeDriverInvalidConnectionString`, `NewFakeDriverBadSchema`, `NewFakeDriverBadName`).
-- Builders are tested by comparing the **exact** SQL string per dialect. Behaviour that needs a database (executor, migrations, introspection) runs against SQLite in memory (`ConnectionParams{InMemory: true}`); there are no PostgreSQL or SQL Server integration tests yet.
+- Builders are tested by comparing the **exact** SQL string per dialect. Behaviour that needs a database runs against SQLite in memory (`ConnectionParams{InMemory: true}`), and `integration_test.go` runs every dialect on a real database through `testutils.ForEachDatabase` (PostgreSQL and SQL Server only when the `ORMSHIFT_TEST_*` variables are set, as in CI). A change in generated SQL gets an integration case there, not only an expected string.
 - Close databases in tests with `defer func() { _ = db.Close() }()`.
 - Cover the error paths. Current coverage per package is in [architecture.md](architecture.md#packages) and must not drop.
 

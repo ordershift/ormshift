@@ -2,6 +2,7 @@ package sqlserver_test
 
 import (
 	"database/sql"
+	"net/url"
 	"testing"
 
 	"github.com/ordershift/ormshift/v2"
@@ -16,16 +17,25 @@ func TestName(t *testing.T) {
 
 func TestConnectionString(t *testing.T) {
 	driver := sqlserver.Driver()
-	returnedConnectionString := driver.ConnectionString(ormshift.ConnectionParams{
-		Host:     "my-server",
-		Port:     1433,
-		Instance: "sqlexpress",
-		User:     "sa",
-		Password: "123456",
-		Database: "my-db",
-	})
-	expectedConnectionString := "server=my-server\\sqlexpress;port=1433;user id=sa;password=123456;database=my-db"
-	testutils.AssertEqualWithLabel(t, expectedConnectionString, returnedConnectionString, "driver.ConnectionString")
+	tests := []struct {
+		name     string
+		params   ormshift.ConnectionParams
+		expected string
+	}{
+		{"host, port and instance", ormshift.ConnectionParams{Host: "my-server", Port: 1433, Instance: "sqlexpress", User: "sa", Password: "123456", Database: "my-db"},
+			"sqlserver://sa:123456@my-server:1433/sqlexpress?database=my-db"},
+		{"default host", ormshift.ConnectionParams{User: "sa", Password: "x", Database: "db"},
+			"sqlserver://sa:x@localhost?database=db"},
+		{"special characters are escaped", ormshift.ConnectionParams{User: "sa", Password: "p;a@ss/w rd", Database: "my db"},
+			"sqlserver://sa:p;a%40ss%2Fw%20rd@localhost?database=my+db"},
+		{"options", ormshift.ConnectionParams{User: "sa", Password: "x", Database: "db", Options: url.Values{"encrypt": {"disable"}}},
+			"sqlserver://sa:x@localhost?database=db&encrypt=disable"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			testutils.AssertEqualWithLabel(t, tt.expected, driver.ConnectionString(tt.params), "driver.ConnectionString")
+		})
+	}
 }
 
 func TestDBSchema(t *testing.T) {
@@ -49,4 +59,16 @@ func TestDBSchemaFailsWhenDBIsNil(t *testing.T) {
 		return
 	}
 	testutils.AssertErrorMessage(t, "failed to get db schema: db cannot be nil", err, "driver.DBSchema")
+}
+
+func TestConnectionStringRoundTrip(t *testing.T) {
+	password := "p;a@ss/w rd:%"
+	connectionString := sqlserver.Driver().ConnectionString(ormshift.ConnectionParams{User: "sa", Password: password, Database: "my db"})
+	parsed, err := url.Parse(connectionString)
+	if !testutils.AssertNilError(t, err, "url.Parse") {
+		return
+	}
+	got, _ := parsed.User.Password()
+	testutils.AssertEqualWithLabel(t, password, got, "password")
+	testutils.AssertEqualWithLabel(t, "my db", parsed.Query().Get("database"), "database")
 }

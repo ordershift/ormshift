@@ -34,8 +34,16 @@ func (sb *sqlserverBuilder) AlterTableAddColumn(table string, column schema.Colu
 	return fmt.Sprintf("ALTER TABLE %s ADD %s%s;", sb.QuoteIdentifier(table), sb.columnDefinition(column), internal.AddColumnDefault(column))
 }
 
+// AlterTableDropColumn first drops the column's default constraint, if any: ADD with DEFAULT
+// creates one with a generated name, and SQL Server refuses to drop a column that has one.
 func (sb *sqlserverBuilder) AlterTableDropColumn(table, column string) string {
-	return sb.generic.AlterTableDropColumn(table, column)
+	return fmt.Sprintf("DECLARE @df sysname = (SELECT d.name FROM sys.default_constraints d "+
+		"JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id "+
+		"WHERE d.parent_object_id = OBJECT_ID(%s) AND c.name = %s); "+
+		"IF @df IS NOT NULL EXEC(N'ALTER TABLE %s DROP CONSTRAINT [' + @df + N']'); "+
+		"ALTER TABLE %s DROP COLUMN %s;",
+		unicodeLiteral(sb.QuoteIdentifier(table)), unicodeLiteral(column),
+		strings.ReplaceAll(sb.QuoteIdentifier(table), "'", "''"), sb.QuoteIdentifier(table), sb.QuoteIdentifier(column))
 }
 
 // CreateIndex checks sys.indexes, because SQL Server has no CREATE INDEX IF NOT EXISTS.

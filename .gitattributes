@@ -1,2 +1,7 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Go files always use LF, so gofmt -l works on Windows with core.autocrlf=true
+*.go text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf
