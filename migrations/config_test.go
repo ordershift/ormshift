@@ -3,8 +3,8 @@ package migrations_test
 import (
 	"testing"
 
-	"github.com/ordershift/ormshift/internal/testutils"
-	"github.com/ordershift/ormshift/migrations"
+	"github.com/ordershift/ormshift/v2/internal/testutils"
+	"github.com/ordershift/ormshift/v2/migrations"
 )
 
 func TestNewMigratorConfigDefaults(t *testing.T) {

@@ -4,10 +4,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ordershift/ormshift"
-	"github.com/ordershift/ormshift/dialects/sqlite"
-	"github.com/ordershift/ormshift/internal/testutils"
-	"github.com/ordershift/ormshift/migrations"
+	"github.com/ordershift/ormshift/v2"
+	"github.com/ordershift/ormshift/v2/dialects/sqlite"
+	"github.com/ordershift/ormshift/v2/internal/testutils"
+	"github.com/ordershift/ormshift/v2/migrations"
 )
 
 func TestMigrate(t *testing.T) {
@@ -28,7 +28,7 @@ func TestMigrate(t *testing.T) {
 	}
 	userTableName := "user"
 	updatedAtColumnName := "updated_at"
-	testutils.AssertEqualWithLabel(t, true, db.DBSchema().HasColumn(userTableName, updatedAtColumnName), "Migrator.DBSchema.HasColumn[user.updated_at]")
+	testutils.AssertEqualWithLabel(t, true, testutils.NoError[bool](t)(db.DBSchema().HasColumn(userTableName, updatedAtColumnName)), "Migrator.DBSchema.HasColumn[user.updated_at]")
 	testutils.AssertEqualWithLabel(t, 2, len(migrator.AppliedMigrations()), "len(Migrator.AppliedMigrations)")
 }
 
@@ -61,7 +61,7 @@ func TestMigrateTwice(t *testing.T) {
 
 	userTableName := "user"
 	updatedAtColumnName := "updated_at"
-	testutils.AssertEqualWithLabel(t, true, db.DBSchema().HasColumn(userTableName, updatedAtColumnName), "Migrator.DBSchema.HasColumn[user.updated_at]")
+	testutils.AssertEqualWithLabel(t, true, testutils.NoError[bool](t)(db.DBSchema().HasColumn(userTableName, updatedAtColumnName)), "Migrator.DBSchema.HasColumn[user.updated_at]")
 	testutils.AssertEqualWithLabel(t, 2, len(migrator.AppliedMigrations()), "len(Migrator.AppliedMigrations)")
 }
 
@@ -81,7 +81,7 @@ func TestMigrateFailsWhenDatabaseIsClosed(t *testing.T) {
 	if !testutils.AssertNilResultAndNotNilError(t, migrator, err, "migrations.Migrate") {
 		return
 	}
-	testutils.AssertErrorMessage(t, "failed to migrate: failed to get applied migration names: sql: database is closed", err, "migrations.Migrate")
+	testutils.AssertErrorMessage(t, "failed to migrate: failed to get applied migration names: failed to check table \"__ormshift_migrations\": sql: database is closed", err, "migrations.Migrate")
 }
 
 func TestMigrateFailsWhenMigrationUpFails(t *testing.T) {
@@ -121,7 +121,7 @@ func TestMigrateWithPointerMigrations(t *testing.T) {
 	}
 	testutils.AssertEqualWithLabel(t, 2, len(migrator.Migrations()), "len(Migrator.Migrations)")
 	testutils.AssertEqualWithLabel(t, 2, len(migrator.AppliedMigrations()), "len(Migrator.AppliedMigrations)")
-	testutils.AssertEqualWithLabel(t, true, db.DBSchema().HasColumn("user", "updated_at"), "DBSchema.HasColumn[user.updated_at]")
+	testutils.AssertEqualWithLabel(t, true, testutils.NoError[bool](t)(db.DBSchema().HasColumn("user", "updated_at")), "DBSchema.HasColumn[user.updated_at]")
 
 	var names []string
 	rows, err := db.DB().Query(`select "name" from "__ormshift_migrations" order by "name"`)

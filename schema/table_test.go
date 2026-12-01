@@ -1,11 +1,13 @@
 package schema_test
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 
-	"github.com/ordershift/ormshift/internal/testutils"
-	"github.com/ordershift/ormshift/schema"
+	"github.com/ordershift/ormshift/v2/errs"
+	"github.com/ordershift/ormshift/v2/internal/testutils"
+	"github.com/ordershift/ormshift/v2/schema"
 )
 
 func TestAddColumnFailsWhenAlreadyExists(t *testing.T) {
@@ -28,7 +30,7 @@ func TestPrimaryKeyFailsWhenAlreadySet(t *testing.T) {
 	if !testutils.AssertNotNilError(t, err, "Table.SetPrimaryKey when already set") {
 		return
 	}
-	testutils.AssertErrorMessage(t, "primary key already set for table \"t\"", err, "Table.PrimaryKey")
+	testutils.AssertErrorMessage(t, "failed to set primary key in table \"t\": primary key already exists", err, "Table.PrimaryKey")
 }
 
 func TestPrimaryKeyFailsWhenColumnDoesNotExist(t *testing.T) {
@@ -38,7 +40,7 @@ func TestPrimaryKeyFailsWhenColumnDoesNotExist(t *testing.T) {
 	if !testutils.AssertNotNilError(t, err, "Table.SetPrimaryKey when column missing") {
 		return
 	}
-	testutils.AssertErrorMessage(t, "primary key column \"missing\" does not exist in table \"t\"", err, "Table.PrimaryKey")
+	testutils.AssertErrorMessage(t, "failed to set primary key in table \"t\": column \"missing\" not found", err, "Table.PrimaryKey")
 }
 
 func TestAddForeignKeyFailsWhenColumnDoesNotExist(t *testing.T) {
@@ -48,7 +50,7 @@ func TestAddForeignKeyFailsWhenColumnDoesNotExist(t *testing.T) {
 	if !testutils.AssertNotNilError(t, err, "Table.AddForeignKey when column missing") {
 		return
 	}
-	testutils.AssertErrorMessage(t, "foreign key column \"ref_id\" does not exist in table \"t\"", err, "Table.AddForeignKey")
+	testutils.AssertErrorMessage(t, "failed to add foreign key in table \"t\": column \"ref_id\" not found", err, "Table.AddForeignKey")
 }
 
 func TestAddUniqueConstraintFailsWhenColumnDoesNotExist(t *testing.T) {
@@ -58,7 +60,7 @@ func TestAddUniqueConstraintFailsWhenColumnDoesNotExist(t *testing.T) {
 	if !testutils.AssertNotNilError(t, err, "Table.AddUniqueConstraint when column missing") {
 		return
 	}
-	testutils.AssertErrorMessage(t, "unique constraint column \"missing\" does not exist in table \"t\"", err, "Table.AddUniqueConstraint")
+	testutils.AssertErrorMessage(t, "failed to add unique constraint in table \"t\": column \"missing\" not found", err, "Table.AddUniqueConstraint")
 }
 
 func TestAddUniqueConstraintAndUCs(t *testing.T) {
@@ -82,4 +84,27 @@ func TestAddUniqueConstraintAndUCs(t *testing.T) {
 	testutils.AssertEqualWithLabel(t, "UC_user_email", uc.Name(), "UniqueConstraint.Name")
 	testutils.AssertEqualWithLabel(t, 1, len(uc.Columns()), "UniqueConstraint.Columns length")
 	testutils.AssertEqualWithLabel(t, "email", uc.Columns()[0], "UniqueConstraint.Columns[0]")
+}
+
+func TestTableErrorsWrapCategories(t *testing.T) {
+	tbl := schema.NewTable("t")
+	_ = tbl.AddColumns(schema.NewColumnParams{Name: "id", Type: schema.Integer})
+	_ = tbl.SetPrimaryKey("id")
+
+	tests := []struct {
+		name     string
+		err      error
+		category error
+	}{
+		{"primary key already set", tbl.SetPrimaryKey("id"), errs.ErrAlreadyExists},
+		{"foreign key column missing", tbl.AddForeignKey([]string{"x"}, "o", []string{"id"}), errs.ErrNotFound},
+		{"unique constraint column missing", tbl.AddUniqueConstraint("x"), errs.ErrNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if !errors.Is(tt.err, errs.ErrFailedTo) || !errors.Is(tt.err, tt.category) {
+				t.Errorf("error %v must wrap errs.ErrFailedTo and %v", tt.err, tt.category)
+			}
+		})
+	}
 }

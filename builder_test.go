@@ -1,10 +1,12 @@
 package ormshift_test
 
 import (
+	"errors"
 	"testing"
 
-	"github.com/ordershift/ormshift"
-	"github.com/ordershift/ormshift/internal/testutils"
+	"github.com/ordershift/ormshift/v2"
+	"github.com/ordershift/ormshift/v2/errs"
+	"github.com/ordershift/ormshift/v2/internal/testutils"
 )
 
 func TestColumnsValuesToNamedArgs(t *testing.T) {
@@ -46,5 +48,8 @@ func TestNewColumnsValuesFailsWhenIncompatibleLengths(t *testing.T) {
 	if !testutils.AssertNilResultAndNotNilError(t, cv, err, "ormshift.NewColumnsValues") {
 		return
 	}
-	testutils.AssertErrorMessage(t, "failed to get columns values: columns len must be equal to values len", err, "ormshift.NewColumnsValues")
+	testutils.AssertErrorMessage(t, "failed to get columns values: invalid lengths: 2 columns and 1 values", err, "ormshift.NewColumnsValues")
+	if !errors.Is(err, errs.ErrInvalid) {
+		t.Errorf("error must wrap errs.ErrInvalid, got %v", err)
+	}
 }

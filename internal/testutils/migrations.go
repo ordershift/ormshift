@@ -3,8 +3,8 @@ package testutils
 import (
 	"fmt"
 
-	"github.com/ordershift/ormshift/migrations"
-	"github.com/ordershift/ormshift/schema"
+	"github.com/ordershift/ormshift/v2/migrations"
+	"github.com/ordershift/ormshift/v2/schema"
 )
 
 // M001 Create_Table_User creates the "user" table.
@@ -12,11 +12,12 @@ type M001_Create_Table_User struct{}
 
 func (m M001_Create_Table_User) Up(migrator *migrations.Migrator) error {
 	userTable := schema.NewTable("user")
-	if migrator.Database().DBSchema().HasTable(userTable.Name()) {
-		return nil
+	hasTable, err := migrator.Database().DBSchema().HasTable(userTable.Name())
+	if err != nil || hasTable {
+		return err
 	}
 
-	err := userTable.AddColumns(
+	err = userTable.AddColumns(
 		schema.NewColumnParams{
 			Name:          "id",
 			Type:          schema.Integer,
@@ -70,11 +71,12 @@ func (m M001_Create_Table_User) Up(migrator *migrations.Migrator) error {
 
 func (m M001_Create_Table_User) Down(migrator *migrations.Migrator) error {
 	userTableName := "user"
-	if !migrator.Database().DBSchema().HasTable(userTableName) {
-		return nil
+	hasTable, err := migrator.Database().DBSchema().HasTable(userTableName)
+	if err != nil || !hasTable {
+		return err
 	}
 
-	_, err := migrator.Database().SQLExecutor().Exec(migrator.Database().SQLBuilder().DropTable(userTableName))
+	_, err = migrator.Database().SQLExecutor().Exec(migrator.Database().SQLBuilder().DropTable(userTableName))
 	return err
 }
 
@@ -87,20 +89,22 @@ func (m M002_Alter_Table_User_Add_Column_UpdatedAt) Up(migrator *migrations.Migr
 		Name: "updated_at",
 		Type: schema.DateTime,
 	})
-	if migrator.Database().DBSchema().HasColumn(userTableName, updatedAtColumn.Name()) {
-		return nil
+	hasColumn, err := migrator.Database().DBSchema().HasColumn(userTableName, updatedAtColumn.Name())
+	if err != nil || hasColumn {
+		return err
 	}
-	_, err := migrator.Database().SQLExecutor().Exec(migrator.Database().SQLBuilder().AlterTableAddColumn(userTableName, updatedAtColumn))
+	_, err = migrator.Database().SQLExecutor().Exec(migrator.Database().SQLBuilder().AlterTableAddColumn(userTableName, updatedAtColumn))
 	return err
 }
 
 func (m M002_Alter_Table_User_Add_Column_UpdatedAt) Down(migrator *migrations.Migrator) error {
 	userTableName := "user"
 	updatedAtColumnName := "updated_at"
-	if !migrator.Database().DBSchema().HasColumn(userTableName, updatedAtColumnName) {
-		return nil
+	hasColumn, err := migrator.Database().DBSchema().HasColumn(userTableName, updatedAtColumnName)
+	if err != nil || !hasColumn {
+		return err
 	}
-	_, err := migrator.Database().SQLExecutor().Exec(migrator.Database().SQLBuilder().AlterTableDropColumn(userTableName, updatedAtColumnName))
+	_, err = migrator.Database().SQLExecutor().Exec(migrator.Database().SQLBuilder().AlterTableDropColumn(userTableName, updatedAtColumnName))
 	return err
 }
 

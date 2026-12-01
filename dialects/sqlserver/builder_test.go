@@ -4,10 +4,10 @@ import (
 	"database/sql"
 	"testing"
 
-	"github.com/ordershift/ormshift"
-	"github.com/ordershift/ormshift/dialects/sqlserver"
-	"github.com/ordershift/ormshift/internal/testutils"
-	"github.com/ordershift/ormshift/schema"
+	"github.com/ordershift/ormshift/v2"
+	"github.com/ordershift/ormshift/v2/dialects/sqlserver"
+	"github.com/ordershift/ormshift/v2/internal/testutils"
+	"github.com/ordershift/ormshift/v2/schema"
 )
 
 func TestInteroperateSQLCommandWithNamedArgs(t *testing.T) {

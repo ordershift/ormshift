@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ordershift/ormshift/errs"
+	"github.com/ordershift/ormshift/v2/errs"
 )
 
 type Table struct {
@@ -67,20 +67,10 @@ func failedToAddColumnInTable(table Table, column Column, err error) error {
 
 func (t *Table) SetPrimaryKey(columns ...string) error {
 	if t.pk != nil {
-		return fmt.Errorf("primary key already set for table %q", t.Name())
+		return t.failedTo("set primary key", errs.AlreadyExists("primary key"))
 	}
-
-	for _, col := range columns {
-		found := false
-		for _, tcol := range t.columns {
-			if strings.EqualFold(col, tcol.Name()) {
-				found = true
-				break
-			}
-		}
-		if !found {
-			return fmt.Errorf("primary key column %q does not exist in table %q", col, t.Name())
-		}
+	if err := t.checkColumnsExist(columns); err != nil {
+		return t.failedTo("set primary key", err)
 	}
 	pk := newPrimaryKey(t.Name(), columns)
 	t.pk = &pk
@@ -88,17 +78,8 @@ func (t *Table) SetPrimaryKey(columns ...string) error {
 }
 
 func (t *Table) AddForeignKey(fromColumns []string, toTable string, toColumns []string) error {
-	for _, col := range fromColumns {
-		found := false
-		for _, tcol := range t.columns {
-			if strings.EqualFold(col, tcol.Name()) {
-				found = true
-				break
-			}
-		}
-		if !found {
-			return fmt.Errorf("foreign key column %q does not exist in table %q", col, t.Name())
-		}
+	if err := t.checkColumnsExist(fromColumns); err != nil {
+		return t.failedTo("add foreign key", err)
 	}
 	fk := newForeignKey(t.Name(), fromColumns, toTable, toColumns)
 	t.fks = append(t.fks, fk)
@@ -106,19 +87,28 @@ func (t *Table) AddForeignKey(fromColumns []string, toTable string, toColumns []
 }
 
 func (t *Table) AddUniqueConstraint(columns ...string) error {
-	for _, col := range columns {
-		found := false
-		for _, tcol := range t.columns {
-			if strings.EqualFold(col, tcol.Name()) {
-				found = true
-				break
-			}
-		}
-		if !found {
-			return fmt.Errorf("unique constraint column %q does not exist in table %q", col, t.Name())
-		}
+	if err := t.checkColumnsExist(columns); err != nil {
+		return t.failedTo("add unique constraint", err)
 	}
 	uc := newUniqueConstraint(t.Name(), columns)
 	t.ucs = append(t.ucs, uc)
+	return nil
+}
+
+// failedTo wraps err with the action and the table name: `failed to <action> in table "t": <err>`.
+func (t *Table) failedTo(action string, err error) error {
+	return errs.FailedTo(fmt.Sprintf("%s in table %q", action, t.Name()), err)
+}
+
+// checkColumnsExist returns an ErrNotFound error for the first column the table does not have.
+func (t *Table) checkColumnsExist(columns []string) error {
+	for _, col := range columns {
+		exists := slices.ContainsFunc(t.columns, func(c Column) bool {
+			return strings.EqualFold(col, c.Name())
+		})
+		if !exists {
+			return errs.NotFound(fmt.Sprintf("column %q", col))
+		}
+	}
 	return nil
 }

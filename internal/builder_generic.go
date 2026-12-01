@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ordershift/ormshift"
-	"github.com/ordershift/ormshift/schema"
+	"github.com/ordershift/ormshift/v2"
+	"github.com/ordershift/ormshift/v2/schema"
 )
 
 type ColumnDefinitionFunc func(schema.Column) string

@@ -2,11 +2,11 @@ package ormshift
 
 import (
 	"database/sql"
-	"errors"
+	"fmt"
 	"slices"
 
-	"github.com/ordershift/ormshift/errs"
-	"github.com/ordershift/ormshift/schema"
+	"github.com/ordershift/ormshift/v2/errs"
+	"github.com/ordershift/ormshift/v2/schema"
 )
 
 // DDLSQLBuilder creates DDL (Data Definition Language) SQL commands for defining schema in DBMS.
@@ -24,7 +24,7 @@ type ColumnsValues map[string]any
 // NewColumnsValues helps to initialize a pointer for ColumnsValues map​, with given columns and values slices params.
 func NewColumnsValues(columns []string, values []any) (*ColumnsValues, error) {
 	if len(columns) != len(values) {
-		return nil, failedToGetColumnsValues(errors.New("columns len must be equal to values len"))
+		return nil, failedToGetColumnsValues(errs.Invalid(fmt.Sprintf("lengths: %d columns and %d values", len(columns), len(values))))
 	}
 	cv := ColumnsValues{}
 	for i, c := range columns {

@@ -3,11 +3,11 @@ package migrations_test
 import (
 	"testing"
 
-	"github.com/ordershift/ormshift"
-	"github.com/ordershift/ormshift/dialects/postgresql"
-	"github.com/ordershift/ormshift/dialects/sqlite"
-	"github.com/ordershift/ormshift/internal/testutils"
-	"github.com/ordershift/ormshift/migrations"
+	"github.com/ordershift/ormshift/v2"
+	"github.com/ordershift/ormshift/v2/dialects/postgresql"
+	"github.com/ordershift/ormshift/v2/dialects/sqlite"
+	"github.com/ordershift/ormshift/v2/internal/testutils"
+	"github.com/ordershift/ormshift/v2/migrations"
 )
 
 func TestNewMigratorWhenDatabaseIsNil(t *testing.T) {
@@ -38,7 +38,7 @@ func TestNewMigratorWhenDatabaseIsInvalid(t *testing.T) {
 
 	migrator, err := migrations.NewMigrator(db, migrations.NewMigratorConfig())
 	testutils.AssertNilResultAndNotNilError(t, migrator, err, "migrations.NewMigrator[database=invalid]")
-	testutils.AssertErrorMessage(t, "failed to migrate: failed to get applied migration names: missing \"=\" after \"invalid-connection-string\" in connection info string", err, "migrations.NewMigrator[database=invalid]")
+	testutils.AssertErrorMessage(t, "failed to migrate: failed to get applied migration names: failed to check table \"__ormshift_migrations\": missing \"=\" after \"invalid-connection-string\" in connection info string", err, "migrations.NewMigrator[database=invalid]")
 }
 
 func TestApplyAllMigrationsFailsWhenRecordingFails(t *testing.T) {
@@ -81,7 +81,7 @@ func TestRevertLastAppliedMigration(t *testing.T) {
 	}
 
 	userTableName := "user"
-	testutils.AssertEqualWithLabel(t, true, db.DBSchema().HasTable(userTableName), "Migrator.DBSchema.HasTable[user]")
+	testutils.AssertEqualWithLabel(t, true, testutils.NoError[bool](t)(db.DBSchema().HasTable(userTableName)), "Migrator.DBSchema.HasTable[user]")
 
 	err = migrator.RevertLastAppliedMigration()
 	if !testutils.AssertNilError(t, err, "Migrator.RevertLastAppliedMigration") {
@@ -89,7 +89,7 @@ func TestRevertLastAppliedMigration(t *testing.T) {
 	}
 
 	updatedAtColumnName := "updated_at"
-	testutils.AssertEqualWithLabel(t, false, db.DBSchema().HasColumn(userTableName, updatedAtColumnName), "Migrator.DBSchema.HasColumn[user.updated_at]")
+	testutils.AssertEqualWithLabel(t, false, testutils.NoError[bool](t)(db.DBSchema().HasColumn(userTableName, updatedAtColumnName)), "Migrator.DBSchema.HasColumn[user.updated_at]")
 }
 
 func TestRevertLastAppliedMigrationWhenNoMigrationsApplied(t *testing.T) {

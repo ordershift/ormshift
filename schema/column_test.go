@@ -3,8 +3,8 @@ package schema_test
 import (
 	"testing"
 
-	"github.com/ordershift/ormshift/internal/testutils"
-	"github.com/ordershift/ormshift/schema"
+	"github.com/ordershift/ormshift/v2/internal/testutils"
+	"github.com/ordershift/ormshift/v2/schema"
 )
 
 func TestColumn(t *testing.T) {

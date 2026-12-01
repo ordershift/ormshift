@@ -67,8 +67,10 @@ ormshift is a simple, transparent Go ORM focused on database-agnostic SQL genera
 This package requires Go modules.
 
 ```shell
-go get github.com/ordershift/ormshift
+go get github.com/ordershift/ormshift/v2
 ```
+
+Upgrading from v1? The import path is now `github.com/ordershift/ormshift/v2`; the other breaking changes are listed in [docs/upgrading-to-v2.md](docs/upgrading-to-v2.md).
 
 ## Getting started
 
@@ -77,7 +79,7 @@ go get github.com/ordershift/ormshift
 Using SQLite in-memory:
 
 ```go
-import "github.com/ordershift/ormshift/dialects/sqlite"
+import "github.com/ordershift/ormshift/v2/dialects/sqlite"
 
 db, err := ormshift.OpenDatabase(sqlite.Driver(), ormshift.ConnectionParams{InMemory: true})
 if err != nil {
@@ -206,12 +208,13 @@ func (m M0001CreateUserTable) Up(migrator *migrations.Migrator) error {
 	db := migrator.Database()
 	table := schema.NewTable("user")
 
-	if db.DBSchema().HasTable(table.Name()) {
-		// if the table already exists, nothing to do here
-		return nil
+	hasTable, err := db.DBSchema().HasTable(table.Name())
+	if err != nil || hasTable {
+		// on error, or if the table already exists, nothing to do here
+		return err
 	}
 
-	err := table.AddColumns(
+	err = table.AddColumns(
 		schema.NewColumnParams{Name: "id", Type: schema.Integer, NotNull: true, AutoIncrement: true},
 		schema.NewColumnParams{Name: "name", Type: schema.Varchar, Size: 50, NotNull: false},
 		schema.NewColumnParams{Name: "email", Type: schema.Varchar, Size: 120, NotNull: false},
@@ -229,11 +232,12 @@ func (m M0001CreateUserTable) Up(migrator *migrations.Migrator) error {
 func (m M0001CreateUserTable) Down(migrator *migrations.Migrator) error {
 	db := migrator.Database()
 	table := "user"
-	if !db.DBSchema().HasTable(table) {
-		// if the table already doesn't exist, nothing to do here
-		return nil
+	hasTable, err := db.DBSchema().HasTable(table)
+	if err != nil || !hasTable {
+		// on error, or if the table already doesn't exist, nothing to do here
+		return err
 	}
-	_, err := db.SQLExecutor().Exec(db.SQLBuilder().DropTable(table))
+	_, err = db.SQLExecutor().Exec(db.SQLBuilder().DropTable(table))
 	return err
 }
 ```
@@ -249,12 +253,13 @@ func (m M0002AddUpdatedAtColumn) Up(migrator *migrations.Migrator) error {
 	table := "user"
 	col := schema.NewColumn(schema.NewColumnParams{Name: "updated_at", Type: schema.DateTime})
 
-	if db.DBSchema().HasColumn(table, col.Name()) {
-		// if the column already exists, nothing to do here
-		return nil
+	hasColumn, err := db.DBSchema().HasColumn(table, col.Name())
+	if err != nil || hasColumn {
+		// on error, or if the column already exists, nothing to do here
+		return err
 	}
-	
-	_, err := db.SQLExecutor().Exec(db.SQLBuilder().AlterTableAddColumn(table, col))
+
+	_, err = db.SQLExecutor().Exec(db.SQLBuilder().AlterTableAddColumn(table, col))
 	return err
 }
 
@@ -263,11 +268,12 @@ func (m M0002AddUpdatedAtColumn) Down(migrator *migrations.Migrator) error {
 	table := "user"
 	colName := "updated_at"
 
-	if !db.DBSchema().HasColumn(table, colName) {
-		// if the column already doesn't exist, nothing to do here
-		return nil
+	hasColumn, err := db.DBSchema().HasColumn(table, colName)
+	if err != nil || !hasColumn {
+		// on error, or if the column already doesn't exist, nothing to do here
+		return err
 	}
-	_, err := db.SQLExecutor().Exec(db.SQLBuilder().AlterTableDropColumn(table, colName))
+	_, err = db.SQLExecutor().Exec(db.SQLBuilder().AlterTableDropColumn(table, colName))
 	return err
 }
 ```

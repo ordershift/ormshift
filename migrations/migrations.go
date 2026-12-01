@@ -1,7 +1,7 @@
 package migrations
 
 import (
-	"github.com/ordershift/ormshift"
+	"github.com/ordershift/ormshift/v2"
 )
 
 type Migration interface {

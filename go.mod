@@ -1,4 +1,4 @@
-module github.com/ordershift/ormshift
+module github.com/ordershift/ormshift/v2
 
 go 1.26.0
 

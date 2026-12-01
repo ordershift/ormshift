@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ordershift/ormshift"
-	"github.com/ordershift/ormshift/errs"
-	"github.com/ordershift/ormshift/schema"
+	"github.com/ordershift/ormshift/v2"
+	"github.com/ordershift/ormshift/v2/errs"
+	"github.com/ordershift/ormshift/v2/schema"
 )
 
 type Migrator struct {
@@ -68,11 +68,11 @@ func (m *Migrator) ApplyAllMigrations() error {
 		if !m.isApplied(migrationName) {
 			err := migration.Up(m)
 			if err != nil {
-				return fmt.Errorf("failed to apply migration %q: %w", migrationName, err)
+				return errs.FailedTo(fmt.Sprintf("apply migration %q", migrationName), err)
 			}
 			err = m.recordAppliedMigration(migrationName)
 			if err != nil {
-				return fmt.Errorf("failed to record applied migration %q: %w", migrationName, err)
+				return errs.FailedTo(fmt.Sprintf("record applied migration %q", migrationName), err)
 			}
 			m.appliedMigrations[migrationName] = true
 		}
@@ -87,11 +87,11 @@ func (m *Migrator) RevertLastAppliedMigration() error {
 		if m.isApplied(migrationName) {
 			err := migration.Down(m)
 			if err != nil {
-				return fmt.Errorf("failed to revert migration %q: %w", migrationName, err)
+				return errs.FailedTo(fmt.Sprintf("revert migration %q", migrationName), err)
 			}
 			err = m.deleteAppliedMigration(migrationName)
 			if err != nil {
-				return fmt.Errorf("failed to delete applied migration %q: %w", migrationName, err)
+				return errs.FailedTo(fmt.Sprintf("delete applied migration %q", migrationName), err)
 			}
 			delete(m.appliedMigrations, migrationName)
 			return nil
@@ -178,15 +178,19 @@ func getAppliedMigrationNames(database *ormshift.Database, config *MigratorConfi
 		}
 		migrationNames = append(migrationNames, migrationName)
 	}
+	if err == nil {
+		err = migrationsRows.Err()
+	}
 	return
 }
 
 func ensureMigrationsTableExists(database *ormshift.Database, config *MigratorConfig) error {
 	migrationsTable := schema.NewTable(config.TableName())
-	if database.DBSchema().HasTable(migrationsTable.Name()) {
-		return nil
+	hasTable, err := database.DBSchema().HasTable(migrationsTable.Name())
+	if err != nil || hasTable {
+		return err
 	}
-	err := migrationsTable.AddColumns(
+	err = migrationsTable.AddColumns(
 		schema.NewColumnParams{
 			Name:    config.MigrationNameColumn(),
 			Type:    schema.Varchar,
