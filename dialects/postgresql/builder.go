@@ -56,6 +56,8 @@ func (sb *postgresqlBuilder) ColumnTypeAsString(columnType schema.ColumnType) st
 		return "BYTEA"
 	case schema.DateTimeOffSet:
 		return "TIMESTAMPTZ(6)"
+	case schema.Date:
+		return "DATE"
 	default:
 		return "VARCHAR"
 	}
@@ -68,6 +70,8 @@ func (sb *postgresqlBuilder) columnDefinition(column schema.Column) string {
 	} else {
 		if column.Type() == schema.Varchar && column.Size() > 0 {
 			columnDef += fmt.Sprintf(" %s(%d)", sb.ColumnTypeAsString(column.Type()), column.Size())
+		} else if column.Type() == schema.Decimal && column.Precision() > 0 {
+			columnDef += fmt.Sprintf(" NUMERIC(%d,%d)", column.Precision(), column.Scale())
 		} else {
 			// Also a VARCHAR without size, which has no length limit in PostgreSQL.
 			columnDef += fmt.Sprintf(" %s", sb.ColumnTypeAsString(column.Type()))

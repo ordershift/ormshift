@@ -56,6 +56,8 @@ func (sb *sqlserverBuilder) ColumnTypeAsString(columnType schema.ColumnType) str
 		return "VARBINARY(MAX)"
 	case schema.DateTimeOffSet:
 		return "DATETIMEOFFSET(6)"
+	case schema.Date:
+		return "DATE"
 	default:
 		return "VARCHAR"
 	}
@@ -65,6 +67,8 @@ func (sb *sqlserverBuilder) columnDefinition(column schema.Column) string {
 	columnDef := sb.QuoteIdentifier(column.Name())
 	if column.Type() == schema.Varchar {
 		columnDef += fmt.Sprintf(" %s(%s)", sb.ColumnTypeAsString(column.Type()), varcharSize(column.Size()))
+	} else if column.Type() == schema.Decimal && column.Precision() > 0 {
+		columnDef += fmt.Sprintf(" DECIMAL(%d,%d)", column.Precision(), column.Scale())
 	} else {
 		columnDef += fmt.Sprintf(" %s", sb.ColumnTypeAsString(column.Type()))
 	}

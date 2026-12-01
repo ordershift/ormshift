@@ -214,3 +214,27 @@ func TestQuoteIdentifier(t *testing.T) {
 	returnedSQL := sqlBuilder.AlterTableAddColumn(table, column)
 	testutils.AssertEqualWithLabel(t, "ALTER TABLE quoted_test_table ADD COLUMN quoted_column_name <<TYPE_1>>;", returnedSQL, "SQLBuilder.QuoteIdentifier")
 }
+
+func TestAddColumnDefault(t *testing.T) {
+	tests := []struct {
+		name     string
+		params   schema.NewColumnParams
+		expected string
+	}{
+		{"nullable column needs no default", schema.NewColumnParams{Name: "c", Type: schema.Integer}, ""},
+		{"user default is already in the definition", schema.NewColumnParams{Name: "c", Type: schema.Integer, NotNull: true, Default: "7"}, ""},
+		{"integer", schema.NewColumnParams{Name: "c", Type: schema.Integer, NotNull: true}, " DEFAULT 0"},
+		{"boolean", schema.NewColumnParams{Name: "c", Type: schema.Boolean, NotNull: true}, " DEFAULT 0"},
+		{"decimal", schema.NewColumnParams{Name: "c", Type: schema.Decimal, NotNull: true}, " DEFAULT 0.0"},
+		{"monetary", schema.NewColumnParams{Name: "c", Type: schema.Monetary, NotNull: true}, " DEFAULT 0.0"},
+		{"datetime", schema.NewColumnParams{Name: "c", Type: schema.DateTime, NotNull: true}, " DEFAULT '1900-01-01 00:00:00.000000'"},
+		{"datetimeoffset", schema.NewColumnParams{Name: "c", Type: schema.DateTimeOffSet, NotNull: true}, " DEFAULT '1900-01-01 00:00:00.000000 +00:00'"},
+		{"date", schema.NewColumnParams{Name: "c", Type: schema.Date, NotNull: true}, " DEFAULT '1900-01-01'"},
+		{"varchar", schema.NewColumnParams{Name: "c", Type: schema.Varchar, NotNull: true}, " DEFAULT ''"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			testutils.AssertEqualWithLabel(t, tt.expected, internal.AddColumnDefault(schema.NewColumn(tt.params)), "internal.AddColumnDefault")
+		})
+	}
+}

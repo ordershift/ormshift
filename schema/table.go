@@ -49,6 +49,9 @@ func (t *Table) UniqueConstraints() []UniqueConstraint {
 func (t *Table) AddColumns(params ...NewColumnParams) error {
 	for _, colParams := range params {
 		column := NewColumn(colParams)
+		if err := column.validate(); err != nil {
+			return failedToAddColumnInTable(*t, column, err)
+		}
 		exists := slices.ContainsFunc(t.columns, func(c Column) bool {
 			return strings.EqualFold(column.Name(), c.Name())
 		})
