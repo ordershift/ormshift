@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"testing"
 
-	"github.com/ordershift/ormshift/schema"
+	"github.com/ordershift/ormshift/v2/schema"
 )
 
 func FakeProductAttributeTable(t *testing.T) schema.Table {

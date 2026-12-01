@@ -7,8 +7,8 @@ import (
 	// Blank import to register the SQL Server driver
 	_ "github.com/microsoft/go-mssqldb"
 
-	"github.com/ordershift/ormshift"
-	"github.com/ordershift/ormshift/schema"
+	"github.com/ordershift/ormshift/v2"
+	"github.com/ordershift/ormshift/v2/schema"
 )
 
 type sqlserverDriver struct {

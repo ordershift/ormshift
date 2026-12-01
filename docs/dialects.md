@@ -145,7 +145,7 @@ SQL Server only accepts `OFFSET … FETCH` after an `ORDER BY`. When `sql` has n
 | SQLite | `sqlite_master` where `type = 'table'` | same |
 | SQL Server | `sys.tables` without system objects (`is_ms_shipped = 0`, no `microsoft_database_tools_support`) | same |
 
-`HasTable` and `HasColumn` compare names case-insensitively and return `false` when the query fails, so an error looks like “does not exist”.
+`HasTable` and `HasColumn` compare names case-insensitively and return `(bool, error)`: a failed query is an error, never `false`. `HasColumn` on a missing table is `false, nil`.
 
 ## Adding a dialect
 

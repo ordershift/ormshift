@@ -1,13 +1,15 @@
 package schema_test
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 
-	"github.com/ordershift/ormshift"
-	"github.com/ordershift/ormshift/dialects/sqlite"
-	"github.com/ordershift/ormshift/internal/testutils"
-	"github.com/ordershift/ormshift/schema"
+	"github.com/ordershift/ormshift/v2"
+	"github.com/ordershift/ormshift/v2/dialects/sqlite"
+	"github.com/ordershift/ormshift/v2/errs"
+	"github.com/ordershift/ormshift/v2/internal/testutils"
+	"github.com/ordershift/ormshift/v2/schema"
 )
 
 func testColumnTypesQueryFunc(table string) string {
@@ -50,17 +52,37 @@ func TestHasColumn(t *testing.T) {
 	}
 
 	dbSchema := db.DBSchema()
-	testutils.AssertEqualWithLabel(t, true, dbSchema.HasTable(productAttributeTable.Name()), "DBSchema.HasTable")
+	testutils.AssertEqualWithLabel(t, true, testutils.NoError[bool](t)(dbSchema.HasTable(productAttributeTable.Name())), "DBSchema.HasTable")
 	for _, column := range productAttributeTable.Columns() {
-		testutils.AssertEqualWithLabel(t, true, dbSchema.HasColumn(productAttributeTable.Name(), column.Name()), "DBSchema.HasColumn")
+		testutils.AssertEqualWithLabel(t, true, testutils.NoError[bool](t)(dbSchema.HasColumn(productAttributeTable.Name(), column.Name())), "DBSchema.HasColumn")
 	}
 	anyTableName := "any_table"
 	anyColumnName := "any_col"
-	testutils.AssertEqualWithLabel(t, false, dbSchema.HasColumn(productAttributeTable.Name(), anyColumnName), "DBSchema.HasColumn")
-	testutils.AssertEqualWithLabel(t, false, dbSchema.HasColumn(anyTableName, anyColumnName), "DBSchema.HasColumn")
+	testutils.AssertEqualWithLabel(t, false, testutils.NoError[bool](t)(dbSchema.HasColumn(productAttributeTable.Name(), anyColumnName)), "DBSchema.HasColumn")
+	testutils.AssertEqualWithLabel(t, false, testutils.NoError[bool](t)(dbSchema.HasColumn(anyTableName, anyColumnName)), "DBSchema.HasColumn")
 }
 
-func TestHasTableReturnsFalseWhenDatabaseIsInvalid(t *testing.T) {
+func TestHasColumnFailsWhenColumnsQueryFails(t *testing.T) {
+	db, err := ormshift.OpenDatabase(sqlite.Driver(), ormshift.ConnectionParams{InMemory: true})
+	if !testutils.AssertNotNilResultAndNilError(t, db, err, "ormshift.OpenDatabase") {
+		return
+	}
+	defer func() { _ = db.Close() }()
+	_, err = db.SQLExecutor().Exec(`CREATE TABLE "t" ("c" INTEGER)`)
+	if !testutils.AssertNilError(t, err, "DB.Exec") {
+		return
+	}
+
+	dbSchema, err := schema.NewDBSchema(db.DB(), "SELECT name FROM sqlite_master WHERE type = 'table'", func(string) string { return "not sql" })
+	if !testutils.AssertNotNilResultAndNilError(t, dbSchema, err, "schema.NewDBSchema") {
+		return
+	}
+	has, err := dbSchema.HasColumn("t", "c")
+	testutils.AssertEqualWithLabel(t, false, has, "DBSchema.HasColumn")
+	testutils.AssertErrorMessage(t, `failed to check column "c" in table "t": SQL logic error: near "not": syntax error (1)`, err, "DBSchema.HasColumn")
+}
+
+func TestHasTableAndHasColumnFailWhenDatabaseIsClosed(t *testing.T) {
 	db, err := ormshift.OpenDatabase(sqlite.Driver(), ormshift.ConnectionParams{InMemory: true})
 	if !testutils.AssertNotNilResultAndNilError(t, db, err, "ormshift.OpenDatabase") {
 		return
@@ -79,5 +101,14 @@ func TestHasTableReturnsFalseWhenDatabaseIsInvalid(t *testing.T) {
 		return
 	}
 	dbSchema := db.DBSchema()
-	testutils.AssertEqualWithLabel(t, false, dbSchema.HasTable(productAttributeTable.Name()), "DBSchema.HasTable")
+	has, err := dbSchema.HasTable(productAttributeTable.Name())
+	testutils.AssertEqualWithLabel(t, false, has, "DBSchema.HasTable")
+	testutils.AssertErrorMessage(t, `failed to check table "product_attribute": sql: database is closed`, err, "DBSchema.HasTable")
+	if !errors.Is(err, errs.ErrFailedTo) {
+		t.Errorf("HasTable error must wrap errs.ErrFailedTo, got %v", err)
+	}
+
+	has, err = dbSchema.HasColumn(productAttributeTable.Name(), "value")
+	testutils.AssertEqualWithLabel(t, false, has, "DBSchema.HasColumn")
+	testutils.AssertErrorMessage(t, `failed to check table "product_attribute": sql: database is closed`, err, "DBSchema.HasColumn")
 }

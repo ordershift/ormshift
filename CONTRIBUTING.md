@@ -71,6 +71,6 @@ Before opening a PR:
 - [ ] Code follows Go idioms and project conventions
 - [ ] Tests added/updated for new functionality
 - [ ] No Hungarian notation or inconsistent naming
-- [ ] Error messages are wrapped with context using `fmt.Errorf(...%w...)`
+- [ ] Errors are built with the `errs` helpers (`errs.FailedTo`, `errs.NotFound`…), so callers can use `errors.Is`
 - [ ] Godoc comments added for exported types/functions
 - [ ] PR title follows Conventional Commits format

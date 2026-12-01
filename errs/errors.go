@@ -10,6 +10,7 @@ var (
 	ErrNil           = errors.New("cannot be nil")
 	ErrFailedTo      = errors.New("failed to")
 	ErrAlreadyExists = errors.New("already exists")
+	ErrNotFound      = errors.New("not found")
 )
 
 // Invalid returns an error indicating that value is not valid for the given label.
@@ -39,4 +40,11 @@ func FailedTo(action string, err error) error {
 // The error wraps ErrAlreadyExists, allowing it to be checked with errors.Is.
 func AlreadyExists(label string) error {
 	return fmt.Errorf("%s %w", label, ErrAlreadyExists)
+}
+
+// NotFound returns an error indicating that the resource identified by label
+// does not exist.
+// The error wraps ErrNotFound, allowing it to be checked with errors.Is.
+func NotFound(label string) error {
+	return fmt.Errorf("%s %w", label, ErrNotFound)
 }

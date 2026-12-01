@@ -39,10 +39,12 @@ The `errs` package defines the categories, so callers can use `errors.Is` ([ADR 
 | `errs.Nil(label)` | `ErrNil` | `database driver cannot be nil` |
 | `errs.Invalid(label)` | `ErrInvalid` | `invalid <label>` |
 | `errs.AlreadyExists(label)` | `ErrAlreadyExists` | `column already exists` |
+| `errs.NotFound(label)` | `ErrNotFound` | `column "x" not found` |
 
-- Each operation that can fail has a small unexported helper that adds the action, e.g. `failedToOpenDatabase(err)`, `failedToMigrate(err)`, `failedToGetDBSchema(err)`, `failedToAddColumnInTable(table, column, err)`. Reuse it for every error path of that operation.
+- Each operation that can fail has a small unexported helper that adds the action, e.g. `failedToOpenDatabase(err)`, `failedToMigrate(err)`, `failedToGetDBSchema(err)`, `failedToAddColumnInTable(table, column, err)`, `Table.failedTo(action, err)`. Reuse it for every error path of that operation.
 - Validate `nil` dependencies at the top of constructors with `errs.Nil` (`OpenDatabase`, `NewMigrator`, `NewDBSchema`).
-- When wrapping with `fmt.Errorf`, always use `%w` (CONTRIBUTING.md). Some older code still builds messages directly with `fmt.Errorf` and no sentinel (`Table.SetPrimaryKey`, `AddForeignKey`, `AddUniqueConstraint`, `Migrator.ApplyAllMigrations`, `RevertLastAppliedMigration`); new code uses the helpers.
+- Outside `errs`, no code calls `errors.New` or `fmt.Errorf` (test fakes excepted): wrap causes with `errs.FailedTo`, and add a new category to `errs` (with a test and a row in this table) when none fits.
+- A function that queries the database returns the error; it never turns a failure into a `false` or an empty result (`HasTable`, `HasColumn`).
 - No `panic`, no logging.
 - Closing resources in functions with named results keeps the first error:
 
@@ -59,7 +61,14 @@ defer func() {
 - A migration is a `struct{}` with `Up` and `Down` on a **value receiver**, so both `M{}` and `&M{}` satisfy `Migration`. Its name is the name of the type, the same for the value and the pointer ([ADR 0003](decisions/0003-migration-identity-by-type-name.md)).
 - Name them so they sort and read well: `M001_Create_Table_User` (as in `internal/testutils/migrations.go`).
 - Never rename a migration already applied somewhere: the new name would run again.
-- `Up` and `Down` are idempotent: check `migrator.Database().DBSchema().HasTable` / `HasColumn` before changing the schema.
+- `Up` and `Down` are idempotent: check `migrator.Database().DBSchema().HasTable` / `HasColumn` before changing the schema, and return their error:
+
+```go
+hasTable, err := migrator.Database().DBSchema().HasTable("user")
+if err != nil || hasTable {
+    return err
+}
+```
 
 ## Tests
 

@@ -4,9 +4,9 @@ import (
 	"database/sql"
 	"testing"
 
-	"github.com/ordershift/ormshift"
-	"github.com/ordershift/ormshift/dialects/postgresql"
-	"github.com/ordershift/ormshift/internal/testutils"
+	"github.com/ordershift/ormshift/v2"
+	"github.com/ordershift/ormshift/v2/dialects/postgresql"
+	"github.com/ordershift/ormshift/v2/internal/testutils"
 )
 
 func TestName(t *testing.T) {

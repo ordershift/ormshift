@@ -7,8 +7,8 @@ import (
 	// Blank import to register the PostgreSQL driver
 	_ "github.com/lib/pq"
 
-	"github.com/ordershift/ormshift"
-	"github.com/ordershift/ormshift/schema"
+	"github.com/ordershift/ormshift/v2"
+	"github.com/ordershift/ormshift/v2/schema"
 )
 
 type postgresqlDriver struct {

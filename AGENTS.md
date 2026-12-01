@@ -6,7 +6,7 @@ Guide for AI agents (and people) working in this repository. Read all of it befo
 
 **ormshift** is a small, explicit Go library for database-agnostic SQL generation, schema migrations and schema introspection on top of `database/sql`. It supports SQLite, PostgreSQL and SQL Server. User-facing docs and examples are in the [README](README.md); the contribution rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-**Current state:** `v1.0.0` is tagged and published. It is consumed by other modules, which today write by hand the SQL that ormshift does not generate yet (see the roadmap). Only SQLite is exercised against a real database in the tests; PostgreSQL and SQL Server are tested by comparing generated SQL strings. Before assuming a feature exists, check [docs/status.md](docs/status.md).
+**Current state:** `main` is the module `github.com/ordershift/ormshift/v2`, being built in thematic PRs ([ADR 0008](docs/decisions/0008-module-v2.md)); `v2.0.0` is not tagged yet. The last release is `v1.0.0`, consumed by other modules that still write by hand the SQL ormshift does not generate (see the roadmap). Only SQLite is exercised against a real database in the tests; PostgreSQL and SQL Server are tested by comparing generated SQL strings. Before assuming a feature exists, check [docs/status.md](docs/status.md).
 
 ## Commands
 
@@ -31,6 +31,7 @@ On Windows with `core.autocrlf=true`, `gofmt -l .` lists every file because of C
 | Code patterns, errors, tests, commits | [docs/conventions.md](docs/conventions.md) |
 | What is done, the roadmap and known issues | [docs/status.md](docs/status.md) |
 | Why something was decided | [docs/decisions/](docs/decisions/README.md) |
+| Every breaking change from v1 to v2 | [docs/upgrading-to-v2.md](docs/upgrading-to-v2.md) |
 
 ## Non-negotiable rules
 
@@ -38,9 +39,9 @@ On Windows with `core.autocrlf=true`, `gofmt -l .` lists every file because of C
 2. **Builders only build strings.** `SQLBuilder` methods are pure and deterministic (columns and arguments are sorted by name); executing SQL is the job of `SQLExecutor`.
 3. **Never concatenate values into SQL.** Every identifier goes through `QuoteIdentifier`; every value is a named argument (`@name`) translated by `InteroperateSQLCommandWithNamedArgs`.
 4. **A SQL change is a change in every dialect.** Anything that changes generated SQL is implemented (or consciously delegated to the generic builder) for SQLite, PostgreSQL and SQL Server, with an expected-SQL test in each `dialects/<name>/builder_test.go` and the matrix in [docs/dialects.md](docs/dialects.md) updated.
-5. **The public API is a contract.** Exported types and interfaces (`SQLBuilder`, `DatabaseDriver`, `SQLExecutor`, `Migration`…) are used by other modules. Adding a method to an interface, renaming or changing a signature is a breaking change: `type!:` in the PR title and a `BREAKING CHANGE:` footer.
+5. **The public API is a contract.** Exported types and interfaces (`SQLBuilder`, `DatabaseDriver`, `SQLExecutor`, `Migration`…) are used by other modules. Adding a method to an interface, renaming or changing a signature is a breaking change: `type!:` in the PR title, a `BREAKING CHANGE:` footer and an entry in [docs/upgrading-to-v2.md](docs/upgrading-to-v2.md). After `v2.0.0` is tagged, breaking changes wait for the next major version.
 6. **Migrations are identified by their Go type name.** Never change how the name is computed or stored without a migration path ([ADR 0003](docs/decisions/0003-migration-identity-by-type-name.md)).
-7. **Errors through `errs`.** Build errors with the `errs` helpers (`FailedTo`, `Nil`, `Invalid`, `AlreadyExists`) so callers can use `errors.Is`; a new category is added to `errs` ([ADR 0005](docs/decisions/0005-sentinel-errors.md)).
+7. **Errors through `errs`.** Build errors with the `errs` helpers (`FailedTo`, `Nil`, `Invalid`, `AlreadyExists`, `NotFound`) so callers can use `errors.Is`; no `errors.New`/`fmt.Errorf` outside `errs` and test fakes, and a new category is added to `errs` ([ADR 0005](docs/decisions/0005-sentinel-errors.md)).
 8. **Identifiers, comments, error messages and docs in English.**
 9. **Do not lower coverage.** Each tested package is between 95% and 100%; new code comes with tests for the success and the error paths.
 10. **Do not edit by hand** the content between `docgen:…:start` and `docgen:…:end` markers. Run `tools/docgen`.
@@ -74,6 +75,7 @@ A task is done only when:
 | changed generated SQL, a column type or a dialect hook | `docs/dialects.md` (matrix and differences) |
 | added a dialect | `docs/dialects.md`, `docs/architecture.md`, the README “Supported dialects” table and an ADR |
 | added or changed a public API | the README examples and, if it changes a pattern, `docs/conventions.md` |
+| made a breaking change | `docs/upgrading-to-v2.md` (what changed and how to adapt) |
 | created or changed a code pattern | `docs/conventions.md` + an ADR in `docs/decisions/` |
 | finished a roadmap item or fixed a known issue | `docs/status.md` (tick the item or delete the issue row) |
 | found a problem you will not fix now | a row in “Attention points” of `docs/status.md` |

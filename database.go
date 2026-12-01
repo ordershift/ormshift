@@ -3,8 +3,8 @@ package ormshift
 import (
 	"database/sql"
 
-	"github.com/ordershift/ormshift/errs"
-	"github.com/ordershift/ormshift/schema"
+	"github.com/ordershift/ormshift/v2/errs"
+	"github.com/ordershift/ormshift/v2/schema"
 )
 
 type ConnectionParams struct {

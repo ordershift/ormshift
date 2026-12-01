@@ -1,10 +1,11 @@
 package errs_test
 
 import (
+	"errors"
 	"testing"
 
-	"github.com/ordershift/ormshift/errs"
-	"github.com/ordershift/ormshift/internal/testutils"
+	"github.com/ordershift/ormshift/v2/errs"
+	"github.com/ordershift/ormshift/v2/internal/testutils"
 )
 
 type errorTester struct {
@@ -44,5 +45,13 @@ func TestErrors(t *testing.T) {
 	for _, tester := range testers {
 		testutils.AssertErrorType(t, tester.expectedTypeError, tester.testedError)
 		testutils.AssertErrorMessage(t, tester.expectedMessageError, tester.testedError, "errs pkg")
+	}
+}
+
+func TestNotFound(t *testing.T) {
+	err := errs.NotFound(`column "x"`)
+	testutils.AssertErrorMessage(t, `column "x" not found`, err, "errs.NotFound")
+	if !errors.Is(err, errs.ErrNotFound) {
+		t.Errorf("errs.NotFound must wrap errs.ErrNotFound")
 	}
 }

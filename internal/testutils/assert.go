@@ -100,3 +100,17 @@ func AssertNamedArgEqualWithLabel(t *testing.T, expected any, returned sql.Named
 	t.Errorf("%sexpected [%v], but returned [%v]", label, expected, returned)
 	return false
 }
+
+// NoError returns a function that takes the (value, error) result of a call, reports a non-nil
+// error as a test failure and returns the value, e.g.:
+//
+//	has := testutils.NoError[bool](t)(db.DBSchema().HasTable("user"))
+func NoError[T any](t *testing.T) func(T, error) T {
+	return func(value T, err error) T {
+		t.Helper()
+		if err != nil {
+			t.Errorf("unexpected error: %v", err)
+		}
+		return value
+	}
+}

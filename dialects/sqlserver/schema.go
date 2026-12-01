@@ -3,7 +3,7 @@ package sqlserver
 import (
 	"fmt"
 
-	"github.com/ordershift/ormshift"
+	"github.com/ordershift/ormshift/v2"
 )
 
 const tableNamesQuery = `

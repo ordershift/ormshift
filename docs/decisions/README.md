@@ -43,5 +43,6 @@ What becomes easier, what becomes harder and what needs to be done.
 | [0005](0005-sentinel-errors.md) | Build errors from sentinel categories in the `errs` package | Accepted (reconstructed) |
 | [0006](0006-quote-identifiers.md) | Quote every identifier instead of restricting names | Accepted (reconstructed) |
 | [0007](0007-pure-go-sqlite-driver.md) | Use the pure Go SQLite driver (`modernc.org/sqlite`) | Accepted (reconstructed) |
+| [0008](0008-module-v2.md) | Release the API changes as module v2 | Accepted |
 
 “Reconstructed” means the ADR was written afterwards, from the code and the commit history; its reasoning must be confirmed by the people who made the decision.
