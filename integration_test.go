@@ -30,7 +30,7 @@ func createIntegrationTables(t *testing.T, db *ormshift.Database) {
 	err := product.AddColumns(
 		schema.NewColumnParams{Name: "id", Type: schema.Integer, NotNull: true, AutoIncrement: true},
 		schema.NewColumnParams{Name: "code", Type: schema.Varchar, Size: 20, NotNull: true},
-		schema.NewColumnParams{Name: "description", Type: schema.Varchar},
+		schema.NewColumnParams{Name: "description", Type: schema.Varchar, Size: 200}, // SQL Server cannot index VARCHAR(MAX)
 		schema.NewColumnParams{Name: "category_id", Type: schema.Integer},
 		schema.NewColumnParams{Name: "price", Type: schema.Monetary},
 		schema.NewColumnParams{Name: "rate", Type: schema.Decimal, Precision: 15, Scale: 4},

@@ -74,6 +74,7 @@ CREATE TABLE <table> (<columns>, CONSTRAINT <PK_table> PRIMARY KEY (<cols>),
 - In PostgreSQL and SQLite an index name is unique in the whole schema/database, not per table; the default names include the table to avoid clashes.
 - `IF NOT EXISTS` only looks at the name: an existing index with the same name and other columns is kept as it is.
 - `DROP INDEX IF EXISTS … ON` needs SQL Server 2016 or later.
+- SQL Server cannot index a `VARCHAR(MAX)` column (a `Varchar` without `Size`), and an index key is limited to 900 bytes (1,700 for nonclustered indexes): give indexed text columns a `Size`.
 
 ## ALTER TABLE
 
