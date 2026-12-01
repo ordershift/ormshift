@@ -36,7 +36,18 @@ jobs:
       - name: Run unit tests
         run: |
           go test -coverprofile=./cov.out ./...
-      
+
+      # Only warns, never fails the build (see docs/decisions/0004-agent-documentation.md).
+      - name: Check generated documentation
+        run: |
+          if ! go run ./tools/docgen -coverprofile cov.out; then
+            echo "::warning title=docgen::docgen failed or found a layer violation. See the log of this step."
+          fi
+          if ! git diff --quiet -- AGENTS.md docs; then
+            echo "::warning title=Outdated documentation::Run 'go run ./tools/docgen' and commit the result."
+            git diff --stat -- AGENTS.md docs
+          fi
+
       # gosec takes some time to run and is annoying on PRs, commenting it out for now
       # when re-enabling it, uncomment the following lines AND the sonar-project.properties entry for gosec
       # - name: Run Gosec Security Scanner
