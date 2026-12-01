@@ -1,0 +1,163 @@
+# Dialects
+
+What each dialect generates and where they differ. Keep this file in sync with `dialects/<name>/*.go`: every row here must match an expected-SQL test.
+
+| | PostgreSQL | SQLite | SQL Server |
+|---|---|---|---|
+| Package | `dialects/postgresql` | `dialects/sqlite` | `dialects/sqlserver` |
+| `database/sql` driver | `github.com/lib/pq` | `modernc.org/sqlite` (pure Go) | `github.com/microsoft/go-mssqldb` |
+| `Driver().Name()` | `postgres` | `sqlite` | `sqlserver` |
+| Tested against a real database | no (SQL strings only) | yes, in memory | no (SQL strings only) |
+
+## Column types
+
+`ColumnTypeAsString` of each dialect. The zero value and unknown types fall back to the `default` branch.
+
+| `schema.ColumnType` | PostgreSQL | SQLite | SQL Server |
+|---|---|---|---|
+| `Integer` | `BIGINT` | `INTEGER` | `BIGINT` |
+| `Varchar` | `VARCHAR(size)` | `TEXT` (size ignored) | `VARCHAR(size)` |
+| `Monetary` | `NUMERIC(17,2)` | `REAL` | `MONEY` |
+| `Decimal` | `DOUBLE PRECISION` | `REAL` | `FLOAT` |
+| `DateTime` | `TIMESTAMP(6)` | `DATETIME` | `DATETIME2(6)` |
+| `DateTimeOffSet` | `TIMESTAMPTZ(6)` | `DATETIME` | `DATETIMEOFFSET(6)` |
+| `Boolean` | `SMALLINT` | `INTEGER` | `BIT` |
+| `Binary` | `BYTEA` | `BLOB` | `VARBINARY(MAX)` |
+| default | `VARCHAR` | `TEXT` | `VARCHAR` |
+
+- `Varchar` with `Size: 0` produces `VARCHAR(0)` in PostgreSQL and SQL Server. PostgreSQL rejects it; always set `Size` (see [status.md](status.md#attention-points)).
+- `Decimal` is a floating-point type in every dialect: there is no precision/scale yet.
+- There is no `Date` (date without time) type yet.
+
+## Column definition
+
+Order of the parts, per dialect (`columnDefinition` in each `builder.go`):
+
+| Dialect | Definition |
+|---|---|
+| PostgreSQL | `"name" TYPE [NOT NULL] [DEFAULT expr] [CHECK (expr)]`; with `AutoIncrement`, the type is replaced by `BIGSERIAL` |
+| SQLite | `"name" TYPE [NOT NULL] [AUTOINCREMENT] [DEFAULT expr] [CHECK (expr)]` |
+| SQL Server | `[name] TYPE [NOT NULL] [IDENTITY (1, 1)] [DEFAULT expr] [CHECK (expr)]` |
+
+`Default` and `Check` are raw SQL expressions, copied as they are. They are not quoted nor validated.
+
+### Auto-increment
+
+- **PostgreSQL:** `BIGSERIAL`, whatever the declared type.
+- **SQL Server:** `IDENTITY (1, 1)`.
+- **SQLite:** only works as `INTEGER PRIMARY KEY AUTOINCREMENT`. `CreateTable` writes `"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT` inline (and no separate `PRIMARY KEY` constraint) when the primary key has exactly one column and that column is an auto-increment `Integer`. In any other case the column gets a plain `AUTOINCREMENT`, which SQLite rejects (issue #23).
+
+## CREATE TABLE
+
+```
+CREATE TABLE <table> (<columns>, CONSTRAINT <PK_table> PRIMARY KEY (<cols>),
+  CONSTRAINT <FK_from_to> FOREIGN KEY (<cols>) REFERENCES <to> (<cols>),
+  CONSTRAINT <UC_table_cols> UNIQUE (<cols>));
+```
+
+- Constraint names are fixed: `PK_<table>`, `FK_<fromTable>_<toTable>` and `UC_<table>_<col1>_<col2>…`. Two foreign keys to the same table get the same name (issue #7 proposes custom names).
+- The generic builder separates parts with `,` and constraints with `, `; SQLite joins every part with `,`. Both are valid SQL; the tests pin the exact text.
+- There are no indexes yet (issue #9).
+
+## ALTER TABLE
+
+- `AlterTableAddColumn(table, column)` → `ALTER TABLE <t> ADD COLUMN <definition>[ DEFAULT <value>];`, the same text in every dialect.
+- When the column is `NotNull` and has no `Default`, a default is added so that existing rows get a value:
+
+| Type | Default |
+|---|---|
+| `Integer`, `Boolean` | `0` |
+| `Monetary`, `Decimal` | `0.0` |
+| `DateTime` | `'1900-01-01 00:00:00.000000'` |
+| `DateTimeOffSet` | `'1900-01-01 00:00:00.000000 +00:00'` |
+| others | `''` |
+
+- `AlterTableDropColumn(table, column)` → `ALTER TABLE <t> DROP COLUMN <c>;`.
+- SQL Server does not accept the `COLUMN` keyword after `ADD` (`ALTER TABLE t ADD c …`); see [status.md](status.md#attention-points).
+
+## DML
+
+The generic builder writes DML in lowercase and DDL in uppercase. Every DML method has a plain version (returns only SQL with `@column` placeholders) and a `…WithValues` version (returns SQL and arguments already converted by the dialect).
+
+| Method | SQL |
+|---|---|
+| `Insert(t, cols)` | `insert into "t" ("a","b") values (@a,@b)` |
+| `Update(t, cols, where)` | `update "t" set "a" = @a,"b" = @b where "id" = @id` |
+| `Delete(t, where)` | `delete from "t" where "id" = @id` |
+| `Select(t, cols, where)` | `select "a","b" from "t" where "id" = @id` |
+| `SelectWithPagination(sql, size, page)` | see [Pagination](#pagination) |
+
+- `where` conditions are always `column = @column`, joined with ` and `. There is no `or`, `in`, `is null`, `<`, `order by` nor `returning` yet ([status.md](status.md#roadmap)).
+- Without `where`, `Update`, `Delete` and `Select` end with a trailing space (`select "a" from "t" `). Callers that append text rely on it.
+- `…WithValues` sorts columns and arguments by name (`ColumnsValues.ToColumns` / `ToNamedArgs`), so the output is deterministic.
+- In `UpdateWithValues`, `values` must contain the `set` columns and the `where` columns.
+
+## Identifier quoting
+
+| Dialect | Quote | Escape |
+|---|---|---|
+| PostgreSQL, SQLite | `"name"` | `"` → `""` |
+| SQL Server | `[name]` | `]` → `]]` |
+
+Every table, column and constraint name in generated SQL goes through `QuoteIdentifier` ([ADR 0006](decisions/0006-quote-identifiers.md)). Quoted identifiers are case-sensitive in PostgreSQL: a table created as `"User"` is not `user`.
+
+## Parameters
+
+`InteroperateSQLCommandWithNamedArgs(sql, args...)` converts the portable `@name` placeholders ([ADR 0002](decisions/0002-named-parameters-as-portable-placeholders.md)):
+
+| Dialect | SQL | Arguments |
+|---|---|---|
+| PostgreSQL | `@name` → `$n`, where `n` is the position of the argument with that name (case-insensitive); unknown `@names` are left as they are | plain values; `bool` becomes `int` 1/0 (the column is `SMALLINT`) |
+| SQLite, SQL Server | unchanged | the `sql.NamedArg` values themselves |
+
+- Only `bool` is converted in PostgreSQL. A `*bool` or a `driver.Valuer` that returns a `bool` is passed as is and fails against a `SMALLINT` column.
+- A literal `@` in SQL text followed by an identifier (for example inside a string) is also treated as a placeholder in PostgreSQL when an argument with that name exists.
+
+## Pagination
+
+`SelectWithPagination(sql, size, number)` appends to an existing `select`. `size == 0` returns the SQL unchanged; `number` starts at 1.
+
+| Dialect | Appended text |
+|---|---|
+| PostgreSQL, SQLite | ` LIMIT size` and, when `number > 1`, ` OFFSET size*(number-1)` |
+| SQL Server | ` OFFSET size*(number-1) ROWS FETCH NEXT size ROWS ONLY` |
+
+SQL Server only accepts `OFFSET … FETCH` after an `ORDER BY`, which the caller must already have written in `sql`. Only multiples of the page size can be skipped.
+
+## Connection strings
+
+| Dialect | `ConnectionString(params)` |
+|---|---|
+| PostgreSQL | `host=<Host or localhost> port=<Port or 5432> user=<User> password=<Password> dbname=<Database> sslmode=disable` |
+| SQLite | `:memory:` when `InMemory`; otherwise `file:<Database>.db?[_auth&_auth_user=<User>&[_auth_pass=<Password>&]]_locking=NORMAL` |
+| SQL Server | `server=<Host>[\<Instance>][;port=<Port>];user id=<User>;password=<Password>;database=<Database>` |
+
+- Values are not escaped: a password with a space (PostgreSQL) or `;` (SQL Server) breaks the string.
+- `sslmode=disable` is fixed for PostgreSQL.
+- `Instance` is only used by SQL Server; `InMemory` only by SQLite.
+
+## Introspection
+
+`DBSchema` runs two queries per dialect (`dialects/<name>/schema.go`):
+
+| Dialect | Table names | Columns of a table |
+|---|---|---|
+| PostgreSQL | `information_schema.tables`, base tables outside `pg_catalog` and `information_schema` | `SELECT * FROM <t> WHERE 1=0` + `rows.ColumnTypes()` |
+| SQLite | `sqlite_master` where `type = 'table'` | same |
+| SQL Server | `sys.tables` without system objects (`is_ms_shipped = 0`, no `microsoft_database_tools_support`) | same |
+
+`HasTable` and `HasColumn` compare names case-insensitively and return `false` when the query fails, so an error looks like “does not exist”.
+
+## Adding a dialect
+
+1. Create `dialects/<name>/` with `driver.go` (blank import of the driver, `Driver()`, `Name`, `ConnectionString`, `SQLBuilder`, `DBSchema`), `builder.go` (wrap `internal.NewGenericSQLBuilder` and pass only the hooks that differ) and `schema.go` (introspection queries).
+2. Implement `ColumnTypeAsString` for every `schema.ColumnType`.
+3. Copy the test files of an existing dialect and adapt every expected SQL string.
+4. Add the package to `layer()` in `tools/docgen/packages.go` (it already matches `dialects/*`), a column to every table in this file, the README “Supported dialects” table, the scopes in CONTRIBUTING.md and an ADR.
+
+## Adding a builder feature
+
+1. Add the method to `DDLSQLBuilder` or `DMLSQLBuilder` (a breaking change for external implementations of `SQLBuilder`: `feat!:`).
+2. Implement it in `internal/builder_generic.go` when the SQL is the same, and delegate from each dialect; otherwise implement it per dialect.
+3. Test the generic builder in `internal/builder_generic_test.go` and the exact SQL of each dialect in its `builder_test.go`. When possible, also execute it against SQLite.
+4. Document it in this file and in the README.
