@@ -31,9 +31,7 @@ func (sb *sqlserverBuilder) DropTable(table string) string {
 
 // AlterTableAddColumn uses "ALTER TABLE t ADD c …": T-SQL does not accept the COLUMN keyword after ADD.
 func (sb *sqlserverBuilder) AlterTableAddColumn(table string, column schema.Column) string {
-	genericPrefix := fmt.Sprintf("ALTER TABLE %s ADD COLUMN ", sb.QuoteIdentifier(table))
-	columnDef := strings.TrimPrefix(sb.generic.AlterTableAddColumn(table, column), genericPrefix)
-	return fmt.Sprintf("ALTER TABLE %s ADD %s", sb.QuoteIdentifier(table), columnDef)
+	return fmt.Sprintf("ALTER TABLE %s ADD %s%s;", sb.QuoteIdentifier(table), sb.columnDefinition(column), internal.AddColumnDefault(column))
 }
 
 func (sb *sqlserverBuilder) AlterTableDropColumn(table, column string) string {
