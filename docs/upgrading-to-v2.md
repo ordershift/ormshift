@@ -117,3 +117,19 @@ if problems := migrator.ValidateAppliedMigrations(); len(problems) > 0 {
 ```
 
 - `schema.NewDBSchema` accepts any `schema.Querier` (`*sql.DB` and `*sql.Tx` both work), so existing calls with a `*sql.DB` still compile.
+
+## Connection strings
+
+`ConnectionString` (and `Database.ConnectionString()`) changed format; opening a database with `ConnectionParams` works as before.
+
+| Dialect | v1 | v2 |
+|---|---|---|
+| PostgreSQL | values written as they are | values with spaces, quotes or backslashes are quoted; `sslmode=disable` unless `Options` sets `sslmode` |
+| SQL Server | `server=host\instance;port=…;user id=…;password=…;database=…` | `sqlserver://user:password@host:port/instance?database=…`, URL-escaped |
+| SQLite | `file:db.db?_auth&_auth_user=…&_auth_pass=…&_locking=NORMAL` | `file:db.db` (the removed parameters had no effect with `modernc.org/sqlite`) |
+
+New: `ConnectionParams.Options` (`url.Values`) passes extra driver parameters, e.g. `{"sslmode": {"require"}}` or `{"_pragma": {"foreign_keys(1)"}}`.
+
+## SQL Server drops a column's default constraint
+
+`AlterTableDropColumn` in SQL Server now drops the column's default constraint first, so a column added with `AlterTableAddColumn` (which creates one for `NOT NULL` columns) can be dropped again.

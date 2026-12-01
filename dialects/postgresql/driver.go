@@ -3,6 +3,8 @@ package postgresql
 import (
 	"database/sql"
 	"fmt"
+	"sort"
+	"strings"
 
 	// Blank import to register the PostgreSQL driver
 	_ "github.com/lib/pq"
@@ -34,7 +36,36 @@ func (d *postgresqlDriver) ConnectionString(params ormshift.ConnectionParams) st
 	if port == 0 {
 		port = 5432
 	}
-	return fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=disable", host, port, params.User, params.Password, params.Database)
+	pairs := []string{
+		keyValue("host", host),
+		keyValue("port", fmt.Sprint(port)),
+		keyValue("user", params.User),
+		keyValue("password", params.Password),
+		keyValue("dbname", params.Database),
+	}
+	if params.Options.Get("sslmode") == "" {
+		pairs = append(pairs, "sslmode=disable")
+	}
+	keys := make([]string, 0, len(params.Options))
+	for key := range params.Options {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		for _, value := range params.Options[key] {
+			pairs = append(pairs, keyValue(key, value))
+		}
+	}
+	return strings.Join(pairs, " ")
+}
+
+// keyValue writes key=value for lib/pq. A value that is empty or has white space, a single quote
+// or a backslash is written between single quotes, with ' and \ escaped by a backslash.
+func keyValue(key, value string) string {
+	if value == "" || strings.ContainsAny(value, " \t\r\n'\\") {
+		value = "'" + strings.NewReplacer(`\`, `\`, `'`, `\'`).Replace(value) + "'"
+	}
+	return key + "=" + value
 }
 
 func (d *postgresqlDriver) SQLBuilder() ormshift.SQLBuilder {

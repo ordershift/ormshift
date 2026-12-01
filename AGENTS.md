@@ -6,7 +6,7 @@ Guide for AI agents (and people) working in this repository. Read all of it befo
 
 **ormshift** is a small, explicit Go library for database-agnostic SQL generation, schema migrations and schema introspection on top of `database/sql`. It supports SQLite, PostgreSQL and SQL Server. User-facing docs and examples are in the [README](README.md); the contribution rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-**Current state:** `main` is the module `github.com/ordershift/ormshift/v2`, being built in thematic PRs ([ADR 0008](docs/decisions/0008-module-v2.md)); `v2.0.0` is not tagged yet. The last release is `v1.0.0`, consumed by other modules that still write by hand the SQL ormshift does not generate (see the roadmap). Only SQLite is exercised against a real database in the tests; PostgreSQL and SQL Server are tested by comparing generated SQL strings. Before assuming a feature exists, check [docs/status.md](docs/status.md).
+**Current state:** `main` is the module `github.com/ordershift/ormshift/v2`, being built in thematic PRs ([ADR 0008](docs/decisions/0008-module-v2.md)); `v2.0.0` is not tagged yet. The last release is `v1.0.1`, consumed by other modules that still write by hand the SQL ormshift does not generate (see the roadmap). Builders are tested by comparing SQL strings per dialect, and `integration_test.go` runs the SQL on SQLite (always) and on PostgreSQL and SQL Server (in CI, or locally when the `ORMSHIFT_TEST_*` variables are set). Before assuming a feature exists, check [docs/status.md](docs/status.md).
 
 ## Commands
 
@@ -20,7 +20,9 @@ go run ./tools/docgen          # regenerates the generated sections of docs/ (ru
 
 Go 1.26 (see `go.mod`). Runtime dependencies are only the three `database/sql` drivers: `modernc.org/sqlite` (pure Go, no CGO), `github.com/lib/pq` and `github.com/microsoft/go-mssqldb`. Each one is imported only by its dialect package.
 
-On Windows with `core.autocrlf=true`, `gofmt -l .` lists every file because of CRLF line endings; that is not a real formatting problem (see “Attention points” in [docs/status.md](docs/status.md)).
+The integration tests use PostgreSQL and SQL Server only when `ORMSHIFT_TEST_POSTGRES_HOST` / `ORMSHIFT_TEST_SQLSERVER_HOST` (with `_PORT`, `_USER`, `_PASSWORD`, `_DATABASE`) are set; point them at databases that only serve tests, since the tests create and drop tables. The CI sets them for PostgreSQL 17 and SQL Server 2022 containers (`.github/workflows/ci.yml`).
+
+`.gitattributes` keeps Go files in LF. A clone made before that may still have CRLF files: rewrite them once, with a clean tree, with `git rm --cached -r . -q; git reset --hard`.
 
 ## Documentation map
 

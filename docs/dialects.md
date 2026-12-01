@@ -7,7 +7,7 @@ What each dialect generates and where they differ. Keep this file in sync with `
 | Package | `dialects/postgresql` | `dialects/sqlite` | `dialects/sqlserver` |
 | `database/sql` driver | `github.com/lib/pq` | `modernc.org/sqlite` (pure Go) | `github.com/microsoft/go-mssqldb` |
 | `Driver().Name()` | `postgres` | `sqlite` | `sqlserver` |
-| Tested against a real database | no (SQL strings only) | yes, in memory | no (SQL strings only) |
+| Tested against a real database | in CI (`integration_test.go`, PostgreSQL 17) | always, in memory | in CI (`integration_test.go`, SQL Server 2022) |
 
 ## Column types
 
@@ -89,7 +89,7 @@ CREATE TABLE <table> (<columns>, CONSTRAINT <PK_table> PRIMARY KEY (<cols>),
 | `Date` | `'1900-01-01'` |
 | others | `''` |
 
-- `AlterTableDropColumn(table, column)` → `ALTER TABLE <t> DROP COLUMN <c>;` in every dialect.
+- `AlterTableDropColumn(table, column)` → `ALTER TABLE <t> DROP COLUMN <c>;`. In SQL Server it first drops the column's default constraint, if any: `ADD … DEFAULT` creates one with a generated name, and SQL Server refuses to drop a column that has one.
 
 ## Queries
 
@@ -186,12 +186,14 @@ SQL Server only accepts `OFFSET … FETCH` after an `ORDER BY`. When `sql` has n
 
 | Dialect | `ConnectionString(params)` |
 |---|---|
-| PostgreSQL | `host=<Host or localhost> port=<Port or 5432> user=<User> password=<Password> dbname=<Database> sslmode=disable` |
-| SQLite | `:memory:` when `InMemory`; otherwise `file:<Database>.db?[_auth&_auth_user=<User>&[_auth_pass=<Password>&]]_locking=NORMAL` |
-| SQL Server | `server=<Host>[\<Instance>][;port=<Port>];user id=<User>;password=<Password>;database=<Database>` |
+| PostgreSQL | `host=<Host or localhost> port=<Port or 5432> user=<User> password=<Password> dbname=<Database> sslmode=disable [<option>=<value>…]` |
+| SQLite | `:memory:` (with options: `file::memory:?<options>`) when `InMemory`; otherwise `file:<Database>.db[?<options>]` |
+| SQL Server | `sqlserver://<User>:<Password>@<Host or localhost>[:<Port>][/<Instance>]?database=<Database>[&<options>]` |
 
-- Values are not escaped: a password with a space (PostgreSQL) or `;` (SQL Server) breaks the string.
-- `sslmode=disable` is fixed for PostgreSQL.
+- `ConnectionParams.Options` (`url.Values`) adds driver parameters: `{"sslmode": {"require"}}` (replaces the default `sslmode=disable`), `{"encrypt": {"disable"}}`, `{"_pragma": {"foreign_keys(1)", "busy_timeout(5000)"}}`.
+- PostgreSQL values that are empty or have white space, `'` or `` are quoted (`password='a b\x27c'`). SQL Server uses the URL format of go-mssqldb, so user, password and options are URL-escaped. SQLite options are URL-encoded.
+- SQLite has no users: `User` and `Password` are ignored. (v1 wrote `_auth…` and `_locking` parameters from `mattn/go-sqlite3`, which `modernc.org/sqlite` silently ignores.)
+- Each new connection to `:memory:` is a different, empty database. `OpenDatabase` does not limit the pool: when one in-memory database must be shared by a transaction and other queries, call `db.DB().SetMaxOpenConns(1)`.
 - `Instance` is only used by SQL Server; `InMemory` only by SQLite.
 
 ## Introspection

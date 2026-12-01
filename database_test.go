@@ -107,17 +107,18 @@ func TestDriverConnectionString(t *testing.T) {
 	}
 
 	returnedConnectionString := driver.ConnectionString(connectionParams)
-	expectedConnectionString := "server=localhost;port=1433;user id=sa;password=your_password;database=testdb"
+	expectedConnectionString := "sqlserver://sa:your_password@localhost:1433?database=testdb"
 	testutils.AssertEqualWithLabel(t, expectedConnectionString, returnedConnectionString, "FakeDriver.ConnectionString")
 
 	connectionParams = ormshift.ConnectionParams{
-		Instance: "myServerName\\myInstanceName",
+		Host:     "myServerName",
+		Instance: "myInstanceName",
 		User:     "sa",
 		Password: "your_password",
 		Database: "testdb",
 	}
 	returnedConnectionString = driver.ConnectionString(connectionParams)
-	expectedConnectionString = "server=\\myServerName\\myInstanceName;user id=sa;password=your_password;database=testdb"
+	expectedConnectionString = "sqlserver://sa:your_password@myServerName/myInstanceName?database=testdb"
 	testutils.AssertEqualWithLabel(t, expectedConnectionString, returnedConnectionString, "FakeDriver.ConnectionString")
 }
 

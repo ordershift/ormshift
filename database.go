@@ -2,6 +2,7 @@ package ormshift
 
 import (
 	"database/sql"
+	"net/url"
 
 	"github.com/ordershift/ormshift/v2/errs"
 	"github.com/ordershift/ormshift/v2/schema"
@@ -15,6 +16,10 @@ type ConnectionParams struct {
 	Password string
 	Database string
 	InMemory bool
+	// Options are extra parameters for the driver, added to the connection string with the right
+	// escaping, e.g. url.Values{"sslmode": {"require"}} (PostgreSQL), {"encrypt": {"true"}}
+	// (SQL Server) or {"_pragma": {"foreign_keys(1)", "busy_timeout(5000)"}} (SQLite).
+	Options url.Values
 }
 
 type DatabaseDriver interface {

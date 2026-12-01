@@ -26,14 +26,53 @@ jobs:
   test-and-scan:
     name: Test and Scan
     runs-on: ubuntu-latest
+    # Throwaway databases for the integration tests (integration_test.go). The passwords only
+    # protect these CI containers.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ormshift
+          POSTGRES_PASSWORD: ormshift
+          POSTGRES_DB: ormshift_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ormshift -d ormshift_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Ormshift_Test1!
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Ormshift_Test1! -Q 'SELECT 1'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      ORMSHIFT_TEST_POSTGRES_HOST: localhost
+      ORMSHIFT_TEST_POSTGRES_PORT: "5432"
+      ORMSHIFT_TEST_POSTGRES_USER: ormshift
+      ORMSHIFT_TEST_POSTGRES_PASSWORD: ormshift
+      ORMSHIFT_TEST_POSTGRES_DATABASE: ormshift_test
+      ORMSHIFT_TEST_SQLSERVER_HOST: localhost
+      ORMSHIFT_TEST_SQLSERVER_PORT: "1433"
+      ORMSHIFT_TEST_SQLSERVER_USER: sa
+      ORMSHIFT_TEST_SQLSERVER_PASSWORD: Ormshift_Test1!
+      ORMSHIFT_TEST_SQLSERVER_DATABASE: ormshift_test
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      
+
       - uses: ./.github/actions/setup-go
-      
-      - name: Run unit tests
+
+      - name: Run unit and integration tests
         run: |
           go test -coverprofile=./cov.out ./...
 

@@ -25,18 +25,21 @@ func (d *sqliteDriver) Name() string {
 	return "sqlite"
 }
 
+// ConnectionString returns ":memory:" (or "file::memory:?<options>") for an in-memory database
+// and "file:<Database>.db[?<options>]" otherwise. SQLite has no users: User and Password are
+// ignored. Settings go in Options as modernc.org/sqlite parameters, e.g. "_pragma".
 func (d *sqliteDriver) ConnectionString(params ormshift.ConnectionParams) string {
+	options := ""
+	if len(params.Options) > 0 {
+		options = "?" + params.Options.Encode()
+	}
 	if params.InMemory {
-		return ":memory:"
-	}
-	connectionWithAuth := ""
-	if params.User != "" {
-		connectionWithAuth += fmt.Sprintf("_auth&_auth_user=%s&", params.User)
-		if params.Password != "" {
-			connectionWithAuth += fmt.Sprintf("_auth_pass=%s&", params.Password)
+		if options == "" {
+			return ":memory:"
 		}
+		return "file::memory:" + options
 	}
-	return fmt.Sprintf("file:%s.db?%s_locking=NORMAL", params.Database, connectionWithAuth)
+	return fmt.Sprintf("file:%s.db%s", params.Database, options)
 }
 
 func (d *sqliteDriver) SQLBuilder() ormshift.SQLBuilder {
