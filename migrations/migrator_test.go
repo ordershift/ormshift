@@ -48,7 +48,7 @@ func TestApplyAllMigrationsFailsWhenRecordingFails(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 
-	migrator, err := migrations.NewMigrator(db, migrations.NewMigratorConfig())
+	migrator, err := migrations.NewMigrator(db, migrations.NewMigratorConfig().WithoutTransactions())
 	if !testutils.AssertNotNilResultAndNilError(t, migrator, err, "migrations.NewMigrator") {
 		return
 	}
@@ -139,7 +139,7 @@ func TestRevertLastAppliedMigrationFailsWhenDeletingFails(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 
-	migrator, err := migrations.NewMigrator(db, migrations.NewMigratorConfig())
+	migrator, err := migrations.NewMigrator(db, migrations.NewMigratorConfig().WithoutTransactions())
 	if !testutils.AssertNotNilResultAndNilError(t, migrator, err, "migrations.NewMigrator") {
 		return
 	}

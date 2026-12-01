@@ -3,14 +3,21 @@ package schema
 import (
 	"database/sql"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
 	"github.com/ordershift/ormshift/v2/errs"
 )
 
+// Querier runs queries: *sql.DB and *sql.Tx implement it.
+type Querier interface {
+	Query(query string, args ...any) (*sql.Rows, error)
+}
+
 type DBSchema struct {
-	db                   *sql.DB
+	db                   Querier
+	empty                bool // NewEmptyDBSchema: nothing exists
 	tableNamesQuery      string
 	columnTypesQueryFunc ColumnTypesQueryFunc
 }
@@ -18,11 +25,11 @@ type DBSchema struct {
 type ColumnTypesQueryFunc func(table string) string
 
 func NewDBSchema(
-	db *sql.DB,
+	db Querier,
 	tableNamesQuery string,
 	columnTypesQueryFunc ColumnTypesQueryFunc,
 ) (*DBSchema, error) {
-	if db == nil {
+	if db == nil || isNilPointer(db) {
 		err := errs.Nil("db")
 		return nil, failedToGetDBSchema(err)
 	}
@@ -33,6 +40,24 @@ func NewDBSchema(
 	}, nil
 }
 
+func isNilPointer(value any) bool {
+	v := reflect.ValueOf(value)
+	return v.Kind() == reflect.Pointer && v.IsNil()
+}
+
+// NewEmptyDBSchema returns a schema in which no table nor column exists, without a database.
+// The migrator uses it to compute checksums the same way whatever the state of the database.
+func NewEmptyDBSchema() *DBSchema {
+	return &DBSchema{empty: true}
+}
+
+// WithQuerier returns a copy of the schema that runs its queries with q, e.g. inside a transaction.
+func (s *DBSchema) WithQuerier(q Querier) *DBSchema {
+	copied := *s
+	copied.db = q
+	return &copied
+}
+
 func failedToGetDBSchema(err error) error {
 	return errs.FailedTo("get db schema", err)
 }
@@ -41,6 +66,9 @@ func failedToGetDBSchema(err error) error {
 // It returns an error when the database cannot be queried, so that a connection failure is
 // not mistaken for a missing table.
 func (s *DBSchema) HasTable(table string) (bool, error) {
+	if s.empty {
+		return false, nil
+	}
 	tables, err := s.fetchTableNames()
 	if err != nil {
 		return false, errs.FailedTo(fmt.Sprintf("check table %q", table), err)

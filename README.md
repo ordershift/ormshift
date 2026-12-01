@@ -371,6 +371,18 @@ if err != nil {
 }
 ```
 
+Each migration runs, with its record, inside a transaction: if `Up` fails, nothing is kept. Inside `Up` and `Down`, use `migrator.Database().SQLExecutor()` and `migrator.Database().DBSchema()`, which go through that transaction.
+
+The migrator also stores a checksum of the SQL each migration runs. To find applied migrations that were edited afterwards (and so never ran again), validate them at startup:
+
+```go
+if problems := migrator.ValidateAppliedMigrations(); len(problems) > 0 {
+	log.Fatal(errors.Join(problems...))
+}
+```
+
+The checksum comes from running `Up` once without executing it, as if no table existed, so keep `Up` deterministic (no `time.Now()` arguments).
+
 #### Migrator configurations
 
 When applying migrations with the `migrations.Migrate()` function, a `MigratorConfig` is expected in the arguments, and it can be quickly resolved by `migrations.NewMigratorConfig()`, which uses the default configurations:
@@ -379,6 +391,8 @@ When applying migrations with the `migrations.Migrate()` function, a `MigratorCo
 - Name column name: `name`
 - Name column maximum length: `250`
 - Timestamp column name: `applied_at`
+- Checksum column name: `checksum` (`WithChecksumColumn`)
+- Each migration in its own transaction (`WithoutTransactions` to turn it off, e.g. for `CREATE INDEX CONCURRENTLY`)
 
 To change any of these defaults, use the provided functions to change the values, for example:
 
