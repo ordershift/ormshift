@@ -103,6 +103,14 @@ func (sb *sqliteBuilder) AlterTableDropColumn(table, column string) string {
 	return sb.generic.AlterTableDropColumn(table, column)
 }
 
+func (sb *sqliteBuilder) CreateIndex(table string, index schema.Index) string {
+	return sb.generic.CreateIndex(table, index)
+}
+
+func (sb *sqliteBuilder) DropIndex(table, index string) string {
+	return sb.generic.DropIndex(table, index)
+}
+
 func (sb *sqliteBuilder) ColumnTypeAsString(columnType schema.ColumnType) string {
 	switch columnType {
 	case schema.Varchar:

@@ -136,6 +136,32 @@ _ = table.SetPrimaryKey("id")
 db.SQLExecutor().Exec(db.SQLBuilder().CreateTable(table))
 ```
 
+### Indexes and constraint names
+
+Indexes are described on the table and created after it. `CreateIndex` and `DropIndex` are idempotent.
+
+```go
+_ = table.AddIndex("name")         // IX_users_name
+_ = table.AddUniqueIndex("email")  // UX_users_email
+db.SQLExecutor().Exec(db.SQLBuilder().CreateTable(table))
+for _, index := range table.Indexes() {
+	db.SQLExecutor().Exec(db.SQLBuilder().CreateIndex(table.Name(), index))
+}
+```
+
+Constraints and indexes are named `PK_<table>`, `FK_<table>_<toTable>`, `UC_<table>_<cols>`, `IX_<table>_<cols>` and `UX_<table>_<cols>` by default. Change the format, or return exact names, with `SetConstraintNaming` (functions left `nil` keep the default):
+
+```go
+_ = table.SetConstraintNaming(schema.ConstraintNaming{
+	PrimaryKey: func(table string, _ []string) string { return table + "_pkey" },
+	ForeignKey: func(table string, columns []string, _ string) string {
+		return table + "_" + strings.Join(columns, "_") + "_fkey"
+	},
+})
+```
+
+Two constraints or indexes of a table cannot have the same name: two foreign keys to the same table need a `ForeignKey` naming that tells them apart.
+
 ### CRUD with the SQLBuilder and SQLExecutor
 
 The `SQLBuilder` returns the SQL command text and driver-compatible arguments, which can be passed to the `SQLExecutor` functions.

@@ -38,6 +38,14 @@ func (sb *postgresqlBuilder) AlterTableDropColumn(table, column string) string {
 	return sb.generic.AlterTableDropColumn(table, column)
 }
 
+func (sb *postgresqlBuilder) CreateIndex(table string, index schema.Index) string {
+	return sb.generic.CreateIndex(table, index)
+}
+
+func (sb *postgresqlBuilder) DropIndex(table, index string) string {
+	return sb.generic.DropIndex(table, index)
+}
+
 func (sb *postgresqlBuilder) ColumnTypeAsString(columnType schema.ColumnType) string {
 	switch columnType {
 	case schema.Varchar:

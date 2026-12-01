@@ -58,9 +58,22 @@ CREATE TABLE <table> (<columns>, CONSTRAINT <PK_table> PRIMARY KEY (<cols>),
   CONSTRAINT <UC_table_cols> UNIQUE (<cols>));
 ```
 
-- Constraint names are fixed: `PK_<table>`, `FK_<fromTable>_<toTable>` and `UC_<table>_<col1>_<col2>…`. Two foreign keys to the same table get the same name (issue #7 proposes custom names).
+- Default names: `PK_<table>`, `FK_<fromTable>_<toTable>` and `UC_<table>_<col1>_<col2>…`. `Table.SetConstraintNaming` changes the format per type, or gives exact names, for the constraints already added and the next ones (issue #7). Two constraints or indexes of a table cannot share a name (case-insensitive): adding the second returns `errs.ErrAlreadyExists`, e.g. two foreign keys to the same table with the default format.
 - The generic builder separates parts with `,` and constraints with `, `; SQLite joins every part with `,`. Both are valid SQL; the tests pin the exact text.
-- There are no indexes yet (issue #9).
+- Indexes are not part of `CREATE TABLE`; see [Indexes](#indexes).
+
+## Indexes
+
+`Table.AddIndex(cols...)` and `AddUniqueIndex(cols...)` describe indexes (default names `IX_<table>_<cols>` and `UX_<table>_<cols>`); create each one after the table, with `CreateIndex`. Both statements are idempotent, so migrations can run them again:
+
+| Dialect | `CreateIndex(table, index)` | `DropIndex(table, name)` |
+|---|---|---|
+| PostgreSQL, SQLite | `CREATE [UNIQUE ]INDEX IF NOT EXISTS "ix" ON "t" ("a","b");` | `DROP INDEX IF EXISTS "ix";` |
+| SQL Server | `IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix' AND object_id = OBJECT_ID(N'[t]')) CREATE [UNIQUE ]INDEX [ix] ON [t] ([a],[b]);` | `DROP INDEX IF EXISTS [ix] ON [t];` |
+
+- In PostgreSQL and SQLite an index name is unique in the whole schema/database, not per table; the default names include the table to avoid clashes.
+- `IF NOT EXISTS` only looks at the name: an existing index with the same name and other columns is kept as it is.
+- `DROP INDEX IF EXISTS … ON` needs SQL Server 2016 or later.
 
 ## ALTER TABLE
 

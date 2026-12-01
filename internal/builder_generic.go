@@ -118,6 +118,18 @@ func (sb *genericSQLBuilder) AlterTableDropColumn(table, column string) string {
 	return fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s;", sb.QuoteIdentifier(table), sb.QuoteIdentifier(column))
 }
 
+func (sb *genericSQLBuilder) CreateIndex(table string, index schema.Index) string {
+	unique := ""
+	if index.Unique() {
+		unique = "UNIQUE "
+	}
+	return fmt.Sprintf("CREATE %sINDEX IF NOT EXISTS %s ON %s (%s);", unique, sb.QuoteIdentifier(index.Name()), sb.QuoteIdentifier(table), sb.quotedColumnList(index.Columns()))
+}
+
+func (sb *genericSQLBuilder) DropIndex(table, index string) string {
+	return fmt.Sprintf("DROP INDEX IF EXISTS %s;", sb.QuoteIdentifier(index))
+}
+
 func (sb *genericSQLBuilder) ColumnTypeAsString(columnType schema.ColumnType) string {
 	// Generic implementation, should be overridden by specific SQL builders
 	return fmt.Sprintf("<<TYPE_%d>>", columnType)

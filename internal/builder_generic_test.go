@@ -238,3 +238,12 @@ func TestAddColumnDefault(t *testing.T) {
 		})
 	}
 }
+
+func TestGenericCreateIndexAndDropIndex(t *testing.T) {
+	sqlBuilder := internal.NewGenericSQLBuilder(nil, nil, nil)
+	tbl := schema.NewTable("t")
+	_ = tbl.AddColumns(schema.NewColumnParams{Name: "a", Type: schema.Integer})
+	_ = tbl.AddUniqueIndex("a")
+	testutils.AssertEqualWithLabel(t, `CREATE UNIQUE INDEX IF NOT EXISTS "UX_t_a" ON "t" ("a");`, sqlBuilder.CreateIndex("t", tbl.Indexes()[0]), "SQLBuilder.CreateIndex")
+	testutils.AssertEqualWithLabel(t, `DROP INDEX IF EXISTS "UX_t_a";`, sqlBuilder.DropIndex("t", "UX_t_a"), "SQLBuilder.DropIndex")
+}
