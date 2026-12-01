@@ -15,6 +15,10 @@ type DDLSQLBuilder interface {
 	DropTable(table string) string
 	AlterTableAddColumn(table string, column schema.Column) string
 	AlterTableDropColumn(table, column string) string
+	// CreateIndex creates the index if it does not exist yet.
+	CreateIndex(table string, index schema.Index) string
+	// DropIndex drops the index if it exists.
+	DropIndex(table, index string) string
 	ColumnTypeAsString(columnType schema.ColumnType) string
 }
 

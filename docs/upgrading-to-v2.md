@@ -51,3 +51,19 @@ Errors from `schema.Table` and from `NewColumnsValues` now wrap the `errs` categ
 The migrator messages (`failed to apply migration "M": …` and the like) keep their text and now also wrap `ErrFailedTo`.
 
 `errs` has a new category, `ErrNotFound`, built with `errs.NotFound(label)`.
+
+## SQLBuilder has CreateIndex and DropIndex
+
+`DDLSQLBuilder` (and so `SQLBuilder`) gained `CreateIndex(table string, index schema.Index) string` and `DropIndex(table, index string) string`. Code that only calls the builders returned by the dialects needs no change; a type of your own that implements `SQLBuilder` must add both methods.
+
+## Duplicate constraint names are rejected
+
+`SetPrimaryKey`, `AddForeignKey`, `AddUniqueConstraint` and the new `AddIndex`/`AddUniqueIndex` return an `errs.ErrAlreadyExists` error when another constraint or index of the table already has the same name. In v1 two foreign keys to the same table silently got the same name (`FK_<table>_<toTable>`) and `CREATE TABLE` failed in the database. Name them apart with `Table.SetConstraintNaming`:
+
+```go
+_ = table.SetConstraintNaming(schema.ConstraintNaming{
+    ForeignKey: func(table string, columns []string, _ string) string {
+        return "FK_" + table + "_" + strings.Join(columns, "_")
+    },
+})
+```

@@ -38,6 +38,34 @@ func (sb *sqlserverBuilder) AlterTableDropColumn(table, column string) string {
 	return sb.generic.AlterTableDropColumn(table, column)
 }
 
+// CreateIndex checks sys.indexes, because SQL Server has no CREATE INDEX IF NOT EXISTS.
+func (sb *sqlserverBuilder) CreateIndex(table string, index schema.Index) string {
+	unique := ""
+	if index.Unique() {
+		unique = "UNIQUE "
+	}
+	return fmt.Sprintf("IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = %s AND object_id = OBJECT_ID(%s)) CREATE %sINDEX %s ON %s (%s);",
+		unicodeLiteral(index.Name()), unicodeLiteral(sb.QuoteIdentifier(table)), unique, sb.QuoteIdentifier(index.Name()), sb.QuoteIdentifier(table), sb.quotedColumnList(index.Columns()))
+}
+
+// DropIndex names the table, as SQL Server requires: DROP INDEX IF EXISTS [ix] ON [t].
+func (sb *sqlserverBuilder) DropIndex(table, index string) string {
+	return fmt.Sprintf("DROP INDEX IF EXISTS %s ON %s;", sb.QuoteIdentifier(index), sb.QuoteIdentifier(table))
+}
+
+// unicodeLiteral writes s as an N'…' string literal, doubling its single quotes.
+func unicodeLiteral(s string) string {
+	return "N'" + strings.ReplaceAll(s, "'", "''") + "'"
+}
+
+func (sb *sqlserverBuilder) quotedColumnList(columns []string) string {
+	quoted := make([]string, len(columns))
+	for i, column := range columns {
+		quoted[i] = sb.QuoteIdentifier(column)
+	}
+	return strings.Join(quoted, ",")
+}
+
 func (sb *sqlserverBuilder) ColumnTypeAsString(columnType schema.ColumnType) string {
 	switch columnType {
 	case schema.Varchar:
