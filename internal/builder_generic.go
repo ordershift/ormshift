@@ -107,6 +107,8 @@ func AddColumnDefault(column schema.Column) string {
 		return " DEFAULT 0.0"
 	case schema.DateTimeOffSet:
 		return " DEFAULT '1900-01-01 00:00:00.000000 +00:00'"
+	case schema.Date:
+		return " DEFAULT '1900-01-01'"
 	default:
 		return " DEFAULT ''"
 	}

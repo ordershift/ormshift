@@ -121,13 +121,20 @@ func (sb *sqliteBuilder) ColumnTypeAsString(columnType schema.ColumnType) string
 		return "BLOB"
 	case schema.DateTimeOffSet:
 		return "DATETIME"
+	case schema.Date:
+		return "DATE"
 	default:
 		return "TEXT"
 	}
 }
 
 func (sb *sqliteBuilder) columnDefinition(column schema.Column) string {
-	columnDef := fmt.Sprintf("%s %s", sb.QuoteIdentifier(column.Name()), sb.ColumnTypeAsString(column.Type()))
+	columnType := sb.ColumnTypeAsString(column.Type())
+	if column.Type() == schema.Decimal && column.Precision() > 0 {
+		// SQLite keeps NUMERIC affinity: values are stored as INTEGER or REAL, exact up to about 15 digits.
+		columnType = fmt.Sprintf("NUMERIC(%d,%d)", column.Precision(), column.Scale())
+	}
+	columnDef := fmt.Sprintf("%s %s", sb.QuoteIdentifier(column.Name()), columnType)
 	if column.NotNull() {
 		columnDef += " NOT NULL"
 	}

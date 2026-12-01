@@ -19,15 +19,18 @@ What each dialect generates and where they differ. Keep this file in sync with `
 | `Varchar` | `VARCHAR(size)` | `TEXT` (size ignored) | `VARCHAR(size)` |
 | `Monetary` | `NUMERIC(17,2)` | `REAL` | `MONEY` |
 | `Decimal` | `DOUBLE PRECISION` | `REAL` | `FLOAT` |
+| `Decimal` with `Precision: p, Scale: s` | `NUMERIC(p,s)` | `NUMERIC(p,s)` (see below) | `DECIMAL(p,s)` |
 | `DateTime` | `TIMESTAMP(6)` | `DATETIME` | `DATETIME2(6)` |
 | `DateTimeOffSet` | `TIMESTAMPTZ(6)` | `DATETIME` | `DATETIMEOFFSET(6)` |
+| `Date` | `DATE` | `DATE` | `DATE` |
 | `Boolean` | `SMALLINT` | `INTEGER` | `BIT` |
 | `Binary` | `BYTEA` | `BLOB` | `VARBINARY(MAX)` |
 | default | `VARCHAR` | `TEXT` | `VARCHAR` |
 
 - `Varchar` with `Size: 0` has no length limit: `VARCHAR` in PostgreSQL, `VARCHAR(MAX)` in SQL Server and `TEXT` in SQLite.
-- `Decimal` is a floating-point type in every dialect: there is no precision/scale yet.
-- There is no `Date` (date without time) type yet.
+- `Decimal` without `Precision` is a floating-point type. With `Precision` (1 to `schema.MaxDecimalPrecision`, 38, the SQL Server limit) and `Scale` (0 to `Precision`) it is an exact decimal in PostgreSQL and SQL Server. `Table.AddColumns` rejects `Precision`/`Scale` on other types, a `Scale` greater than `Precision` and a `Precision` above 38 (`errs.ErrInvalid`); a column built alone with `NewColumn` (for `AlterTableAddColumn`) is not validated.
+- SQLite has no exact decimal: `NUMERIC(p,s)` only gives the column NUMERIC affinity, so values are stored as `INTEGER` or `REAL` (exact up to about 15 significant digits) and trailing zeros are lost (`"1.6500"` is read back as `"1.65"`).
+- `Date` is a date without time of day or time zone. In SQLite the driver writes a `time.Time` as text and reads it back as `time.Time`.
 
 ## Column definition
 
@@ -70,6 +73,7 @@ CREATE TABLE <table> (<columns>, CONSTRAINT <PK_table> PRIMARY KEY (<cols>),
 | `Monetary`, `Decimal` | `0.0` |
 | `DateTime` | `'1900-01-01 00:00:00.000000'` |
 | `DateTimeOffSet` | `'1900-01-01 00:00:00.000000 +00:00'` |
+| `Date` | `'1900-01-01'` |
 | others | `''` |
 
 - `AlterTableDropColumn(table, column)` → `ALTER TABLE <t> DROP COLUMN <c>;` in every dialect.
