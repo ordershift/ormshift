@@ -2,6 +2,7 @@ package postgresql
 
 import (
 	"database/sql"
+	"database/sql/driver"
 	"fmt"
 	"regexp"
 	"strings"
@@ -65,9 +66,10 @@ func (sb *postgresqlBuilder) columnDefinition(column schema.Column) string {
 	if column.AutoIncrement() {
 		columnDef += " BIGSERIAL"
 	} else {
-		if column.Type() == schema.Varchar {
+		if column.Type() == schema.Varchar && column.Size() > 0 {
 			columnDef += fmt.Sprintf(" %s(%d)", sb.ColumnTypeAsString(column.Type()), column.Size())
 		} else {
+			// Also a VARCHAR without size, which has no length limit in PostgreSQL.
 			columnDef += fmt.Sprintf(" %s", sb.ColumnTypeAsString(column.Type()))
 		}
 	}
@@ -128,16 +130,7 @@ func (sb *postgresqlBuilder) InteroperateSQLCommandWithNamedArgs(sql string, arg
 	indexes := map[string]int{}
 	for i, param := range args {
 		indexes[strings.ToLower(param.Name)] = i + 1
-		booleanValue, isBoolean := param.Value.(bool)
-		if isBoolean {
-			if booleanValue {
-				a = append(a, int(1))
-			} else {
-				a = append(a, int(0))
-			}
-		} else {
-			a = append(a, param.Value)
-		}
+		a = append(a, booleanAsSmallint(param.Value))
 	}
 	regex := regexp.MustCompile(`@([a-zA-Z_][a-zA-Z0-9_]*)`)
 	sql = regex.ReplaceAllStringFunc(sql, func(m string) string {
@@ -148,4 +141,34 @@ func (sb *postgresqlBuilder) InteroperateSQLCommandWithNamedArgs(sql string, arg
 		return m
 	})
 	return sql, a
+}
+
+// booleanAsSmallint converts booleans to 1/0, because Boolean columns are SMALLINT in PostgreSQL.
+// It handles bool, *bool (nil stays NULL) and a driver.Valuer whose value is a bool (e.g. sql.NullBool).
+// Other values are returned unchanged.
+func booleanAsSmallint(value any) any {
+	switch v := value.(type) {
+	case bool:
+		if v {
+			return int(1)
+		}
+		return int(0)
+	case *bool:
+		if v == nil {
+			return nil
+		}
+		return booleanAsSmallint(*v)
+	case driver.Valuer:
+		inner, err := v.Value()
+		if err != nil {
+			// let the driver call Value again and report the error
+			return value
+		}
+		if b, ok := inner.(bool); ok {
+			return booleanAsSmallint(b)
+		}
+		return value
+	default:
+		return value
+	}
 }

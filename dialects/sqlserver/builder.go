@@ -3,6 +3,7 @@ package sqlserver
 import (
 	"database/sql"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/ordershift/ormshift"
@@ -28,8 +29,9 @@ func (sb *sqlserverBuilder) DropTable(table string) string {
 	return sb.generic.DropTable(table)
 }
 
+// AlterTableAddColumn uses "ALTER TABLE t ADD c …": T-SQL does not accept the COLUMN keyword after ADD.
 func (sb *sqlserverBuilder) AlterTableAddColumn(table string, column schema.Column) string {
-	return sb.generic.AlterTableAddColumn(table, column)
+	return fmt.Sprintf("ALTER TABLE %s ADD %s%s;", sb.QuoteIdentifier(table), sb.columnDefinition(column), internal.AddColumnDefault(column))
 }
 
 func (sb *sqlserverBuilder) AlterTableDropColumn(table, column string) string {
@@ -62,7 +64,7 @@ func (sb *sqlserverBuilder) ColumnTypeAsString(columnType schema.ColumnType) str
 func (sb *sqlserverBuilder) columnDefinition(column schema.Column) string {
 	columnDef := sb.QuoteIdentifier(column.Name())
 	if column.Type() == schema.Varchar {
-		columnDef += fmt.Sprintf(" %s(%d)", sb.ColumnTypeAsString(column.Type()), column.Size())
+		columnDef += fmt.Sprintf(" %s(%s)", sb.ColumnTypeAsString(column.Type()), varcharSize(column.Size()))
 	} else {
 		columnDef += fmt.Sprintf(" %s", sb.ColumnTypeAsString(column.Type()))
 	}
@@ -113,9 +115,24 @@ func (sb *sqlserverBuilder) SelectWithValues(table string, columns []string, whe
 	return sb.generic.SelectWithValues(table, columns, where)
 }
 
+// varcharSize returns the size of a VARCHAR column; without a size, the column takes up to VARCHAR(MAX).
+func varcharSize(size uint) string {
+	if size == 0 {
+		return "MAX"
+	}
+	return fmt.Sprintf("%d", size)
+}
+
+var orderByRegex = regexp.MustCompile(`(?i)\border\s+by\b`)
+
+// SelectWithPagination appends OFFSET … FETCH. SQL Server only accepts it after an ORDER BY,
+// so when sql has none, "ORDER BY (SELECT NULL)" is added first (the row order is then undefined).
 func (sb *sqlserverBuilder) SelectWithPagination(sql string, size, number uint) string {
 	selectWithPagination := sql
 	if size > 0 {
+		if !orderByRegex.MatchString(sql) {
+			selectWithPagination += " ORDER BY (SELECT NULL)"
+		}
 		offset := uint(0)
 		if number > 1 {
 			offset = size * (number - 1)

@@ -49,6 +49,66 @@ func TestCreateTable(t *testing.T) {
 	testutils.AssertEqualWithLabel(t, expectedSQL, returnedSQL, "SQLBuilder.CreateTable with composite FK and UC")
 }
 
+func TestCreateTableWithAutoIncrementOutsideSingleColumnPK(t *testing.T) {
+	newTable := func(t *testing.T, pk ...string) schema.Table {
+		t.Helper()
+		tbl := schema.NewTable("user")
+		err := tbl.AddColumns(
+			schema.NewColumnParams{Name: "id", Type: schema.Integer, NotNull: true, AutoIncrement: true},
+			schema.NewColumnParams{Name: "email", Type: schema.Varchar, Size: 80, NotNull: true},
+		)
+		if !testutils.AssertNilError(t, err, "Table.AddColumns") {
+			t.FailNow()
+		}
+		if len(pk) > 0 {
+			_ = tbl.SetPrimaryKey(pk...)
+		}
+		return tbl
+	}
+	tests := []struct {
+		name     string
+		table    schema.Table
+		expected string
+	}{
+		{
+			name:     "composite primary key with the auto-increment column (issue #23)",
+			table:    newTable(t, "id", "email"),
+			expected: "CREATE TABLE \"user\" (\"id\" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,\"email\" TEXT NOT NULL);",
+		},
+		{
+			name:     "no primary key",
+			table:    newTable(t),
+			expected: "CREATE TABLE \"user\" (\"id\" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,\"email\" TEXT NOT NULL);",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			returnedSQL := sqlite.Driver().SQLBuilder().CreateTable(tt.table)
+			testutils.AssertEqualWithLabel(t, tt.expected, returnedSQL, "SQLBuilder.CreateTable")
+
+			db, err := ormshift.OpenDatabase(sqlite.Driver(), ormshift.ConnectionParams{InMemory: true})
+			if !testutils.AssertNilError(t, err, "ormshift.OpenDatabase") {
+				return
+			}
+			defer func() { _ = db.Close() }()
+			_, err = db.SQLExecutor().Exec(returnedSQL)
+			if !testutils.AssertNilError(t, err, "DB.Exec(CreateTable)") {
+				return
+			}
+			q, args := db.SQLBuilder().InsertWithValues("user", ormshift.ColumnsValues{"email": "a@b.c"})
+			_, err = db.SQLExecutor().Exec(q, args...)
+			if !testutils.AssertNilError(t, err, "DB.Exec(Insert)") {
+				return
+			}
+			var id int64
+			err = db.DB().QueryRow(`select "id" from "user"`).Scan(&id)
+			if testutils.AssertNilError(t, err, "QueryRow") {
+				testutils.AssertEqualWithLabel(t, int64(1), id, "generated id")
+			}
+		})
+	}
+}
+
 func TestDropTable(t *testing.T) {
 	sqlBuilder := sqlite.Driver().SQLBuilder()
 

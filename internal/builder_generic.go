@@ -88,25 +88,28 @@ func (sb *genericSQLBuilder) DropTable(table string) string {
 }
 
 func (sb *genericSQLBuilder) AlterTableAddColumn(table string, column schema.Column) string {
-	// When column has no user default, columnDefinition does not add DEFAULT; for NotNull we add a hardcoded default here.
-	// When column has Default() set, columnDefinition (generic or dialect) already includes " DEFAULT ..." in the column def.
-	defaultValue := ""
-	if column.Default() == "" && column.NotNull() {
-		defaultValue = " DEFAULT "
-		switch column.Type() {
-		case schema.Boolean, schema.Integer:
-			defaultValue += "0"
-		case schema.DateTime:
-			defaultValue += "'1900-01-01 00:00:00.000000'"
-		case schema.Monetary, schema.Decimal:
-			defaultValue += "0.0"
-		case schema.DateTimeOffSet:
-			defaultValue += "'1900-01-01 00:00:00.000000 +00:00'"
-		default:
-			defaultValue += "''"
-		}
+	return fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s%s;", sb.QuoteIdentifier(table), sb.columnDefinition(column), AddColumnDefault(column))
+}
+
+// AddColumnDefault returns the " DEFAULT <value>" that ALTER TABLE ADD needs so that existing rows
+// get a value in a NOT NULL column without a user default. Otherwise it returns "": a user default
+// is already part of the column definition, and a nullable column needs none.
+func AddColumnDefault(column schema.Column) string {
+	if column.Default() != "" || !column.NotNull() {
+		return ""
 	}
-	return fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s%s;", sb.QuoteIdentifier(table), sb.columnDefinition(column), defaultValue)
+	switch column.Type() {
+	case schema.Boolean, schema.Integer:
+		return " DEFAULT 0"
+	case schema.DateTime:
+		return " DEFAULT '1900-01-01 00:00:00.000000'"
+	case schema.Monetary, schema.Decimal:
+		return " DEFAULT 0.0"
+	case schema.DateTimeOffSet:
+		return " DEFAULT '1900-01-01 00:00:00.000000 +00:00'"
+	default:
+		return " DEFAULT ''"
+	}
 }
 
 func (sb *genericSQLBuilder) AlterTableDropColumn(table, column string) string {
