@@ -82,6 +82,17 @@ type DMLSQLBuilder interface {
 	SelectWithValues(table string, columns []string, where ColumnsValues) (string, []any)
 	SelectWithPagination(sql string, size, number uint) string
 
+	// SelectWith builds a select with any condition, order, limit and offset.
+	SelectWith(params SelectParams) (string, []any)
+	// InsertWith builds an insert that can return columns of the new row.
+	InsertWith(params InsertParams) (string, []any)
+	// UpdateWith builds an update with any condition, Increment/Raw values and returned columns.
+	UpdateWith(params UpdateParams) (string, []any)
+	// DeleteWith builds a delete with any condition and returned columns.
+	DeleteWith(params DeleteParams) (string, []any)
+	// UpsertWith builds an insert that updates the existing row on a conflict of ConflictColumns.
+	UpsertWith(params UpsertParams) (string, []any)
+
 	// InteroperateSQLCommandWithNamedArgs acts as a SQL command translator that standardizes SQL commands according to the database driver being used e.g.,
 	//
 	//	sql := "select * from user where id = @id"

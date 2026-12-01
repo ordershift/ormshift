@@ -17,7 +17,7 @@ type sqliteBuilder struct {
 
 func newSQLiteBuilder() ormshift.SQLBuilder {
 	sb := sqliteBuilder{}
-	sb.generic = internal.NewGenericSQLBuilder(sb.columnDefinition, nil, nil)
+	sb.generic = internal.NewGenericSQLBuilder(sb.columnDefinition, nil, nil, internal.WithLimitOffset(limitOffset))
 	return &sb
 }
 
@@ -200,4 +200,37 @@ func (sb *sqliteBuilder) QuoteIdentifier(identifier string) string {
 
 func (sb *sqliteBuilder) InteroperateSQLCommandWithNamedArgs(sql string, args ...sql.NamedArg) (string, []any) {
 	return sb.generic.InteroperateSQLCommandWithNamedArgs(sql, args...)
+}
+
+func (sb *sqliteBuilder) SelectWith(params ormshift.SelectParams) (string, []any) {
+	return sb.generic.SelectWith(params)
+}
+
+func (sb *sqliteBuilder) InsertWith(params ormshift.InsertParams) (string, []any) {
+	return sb.generic.InsertWith(params)
+}
+
+func (sb *sqliteBuilder) UpdateWith(params ormshift.UpdateParams) (string, []any) {
+	return sb.generic.UpdateWith(params)
+}
+
+func (sb *sqliteBuilder) DeleteWith(params ormshift.DeleteParams) (string, []any) {
+	return sb.generic.DeleteWith(params)
+}
+
+func (sb *sqliteBuilder) UpsertWith(params ormshift.UpsertParams) (string, []any) {
+	return sb.generic.UpsertWith(params)
+}
+
+// limitOffset writes " limit n offset m". SQLite only accepts an offset after a limit, so an
+// offset without a limit uses "limit -1" (no limit).
+func limitOffset(w *ormshift.SQLWriter, _ bool, limit, offset uint) {
+	if limit > 0 {
+		w.WriteString(fmt.Sprintf(" limit %d", limit))
+	} else {
+		w.WriteString(" limit -1")
+	}
+	if offset > 0 {
+		w.WriteString(fmt.Sprintf(" offset %d", offset))
+	}
 }

@@ -184,3 +184,23 @@ func booleanAsSmallint(value any) any {
 		return value
 	}
 }
+
+func (sb *postgresqlBuilder) SelectWith(params ormshift.SelectParams) (string, []any) {
+	return sb.generic.SelectWith(params)
+}
+
+func (sb *postgresqlBuilder) InsertWith(params ormshift.InsertParams) (string, []any) {
+	return sb.generic.InsertWith(params)
+}
+
+func (sb *postgresqlBuilder) UpdateWith(params ormshift.UpdateParams) (string, []any) {
+	return sb.generic.UpdateWith(params)
+}
+
+func (sb *postgresqlBuilder) DeleteWith(params ormshift.DeleteParams) (string, []any) {
+	return sb.generic.DeleteWith(params)
+}
+
+func (sb *postgresqlBuilder) UpsertWith(params ormshift.UpsertParams) (string, []any) {
+	return sb.generic.UpsertWith(params)
+}

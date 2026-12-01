@@ -26,6 +26,8 @@ Everything is in English: identifiers, godoc comments, error messages, test name
 
 - DDL keywords in uppercase (`CREATE TABLE`, `ALTER TABLE`), DML in lowercase (`insert into`, `select … from`). Tests pin the exact text, so keep the style of the method you change.
 - Identifiers always through `QuoteIdentifier`, values always through named arguments (`@column`) and `InteroperateSQLCommandWithNamedArgs`. Never interpolate a value with `fmt.Sprintf`.
+- New query code builds SQL with `ormshift.SQLWriter`: `WriteIdentifier` for names, `WriteValue` for values (placeholders `@p1, @p2…`), `WriteCondition` for conditions, and ends with `InteroperateSQLCommandWithNamedArgs(w.String(), w.Args()...)`. Only integers known to be safe (`Limit`, `Offset`) are written into the text.
+- Conditions are a closed set: a new one is a type in `condition.go` with an unexported `writeSQL`, plus a constructor function.
 - Output must be deterministic: sort anything that comes from a map (`ColumnsValues.ToColumns`, `ToNamedArgs`).
 - A dialect method that is the same as the generic one only delegates: `return sb.generic.X(...)`.
 
